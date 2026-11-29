@@ -417,12 +417,13 @@
   }
   function N(x) { return parseFloat(String(x == null ? '' : x).replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
   function isTimed(it) { return /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
-  function fmtSet(s) { return s.t ? s.t + ' ث' : (s.w || '-') + '×' + (s.r || '-'); }
+  function fmtSet(s) { if (!s) return '-'; return s.t ? s.t + ' ث' : (s.w || '-') + '×' + (s.r || '-'); }
   /* personal record: best estimated 1RM (Epley w*(1+r/30)); for weightless sets, most reps; for timed, longest hold */
   function setScore(s, timed) {
     if (!s) return 0; var w = N(s.w), r = N(s.r), t = N(s.t);
     if (timed) return t;
     if (w > 0 && r > 0) return w * (1 + r / 30);
+    if (w > 0) return w; // weight logged without reps (e.g. wrist curls to failure)
     return r > 0 ? r / 1000 : 0; // bodyweight reps rank below any loaded set
   }
   function bestOf(sets, timed) { var b = 0, bs = null; (sets || []).forEach(function (s) { var v = setScore(s, timed); if (v > b) { b = v; bs = s; } }); return { v: b, s: bs }; }
