@@ -67,6 +67,10 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t td,table.t th
 .gk{width:26px;height:26px;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
 .gok{flex:none;width:48px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);font-size:20px;cursor:pointer}
 .gs.ok .gok{background:var(--green);border-color:var(--green);color:#000}.gs.ok .gk{background:var(--green);color:#000}
+.gpair{position:sticky;top:0;z-index:40;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px;padding:8px 0;background:var(--bg)}
+.gpt{display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid var(--line);background:var(--surface);color:inherit;border-radius:14px;padding:10px 8px;font:inherit;cursor:pointer}
+.gpt b{font-size:18px}.gpt small{font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.gpt.on{border-color:var(--gold);background:rgba(255,184,0,.12)}.gpt.on b{color:var(--gold)}
+.gptm{font-weight:800;font-size:15px;color:var(--gold);min-height:18px}.gptm.end{color:var(--red)}.cl.gpick{border-color:var(--gold)}
 .gtm{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-bottom));z-index:50;display:flex;align-items:center;gap:10px;background:#111;border:2px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.6);max-width:calc(100% - 24px)}
 .gtm[hidden]{display:none}.gtm b{font-size:30px;font-weight:900;color:var(--gold);direction:ltr;min-width:76px;text-align:center}.gtm.end b{color:var(--red)}.gtm .muted{font-size:13px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:900px){#main .gx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}#main .gx .gsets{margin-top:0}#main .gx [data-gadd]{grid-column:2}}
@@ -75,6 +79,6 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t td,table.t th
 <body>
 <div id="app"><div class="spinner"></div></div>
 <script src="../assets/core.js?v=3"></script>
-<script src="../assets/admin.js?v=12"></script>
+<script src="../assets/admin.js?v=14"></script>
 </body>
 </html>

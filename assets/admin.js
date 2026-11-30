@@ -97,7 +97,7 @@
   function fail(e) { $('#main').innerHTML = '<div class="empty">' + esc(G.errText(e)) + '</div>'; }
 
   /* ---------- gym mode: George trains a private client on the tablet and logs for them ---------- */
-  var GYM = null, gymTm = null, gymSave = {};
+  var GYM = null, gymTm = null, gymSave = {}, GYMS = {}, PAIR = [], gymPick = null;
   function gN(x) { return parseFloat(String(x == null ? '' : x).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
   function gTimed(it) { return /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
   function gRest(it) { var s = String(it.rest || ''), m = s.match(/\d+(\.\d+)?/); if (!m) return 90; var v = parseFloat(m[0]); return /د|min/i.test(s) && v < 10 ? Math.round(v * 60) : v; }
@@ -114,20 +114,29 @@
     for (var i = 0; i < ds.length; i++) if ((ds[i].weekdays || []).indexOf(wd) >= 0) return i;
     return -1;
   }
-  function gymPage(uid) {
-    if (gymTm) { clearInterval(gymTm); gymTm = null; }
-    loading('gym');
-    if (!uid) return gymList();
-    var t = G.today();
-    Promise.all([S.rest('coach_clients', 'select=*&user_id=eq.' + uid), S.rest('coach_programs', 'select=*&kind=eq.training&client_id=eq.' + uid),
+  function gLoad(uid, t) {
+    return Promise.all([S.rest('coach_clients', 'select=*&user_id=eq.' + uid), S.rest('coach_programs', 'select=*&kind=eq.training&client_id=eq.' + uid),
       S.rest('coach_checkins', 'select=day,data&client_id=eq.' + uid + '&day=gte.' + G.addDays(t, -1)),
-      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=800'), loadEx()]).then(function (r) {
-      var c = (r[0] || [])[0]; if (!c) return fail(new Error('المشترك مو موجود'));
+      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=800')]).then(function (r) {
+      var c = (r[0] || [])[0]; if (!c) throw new Error('المشترك مو موجود');
       var ck = {}; (r[2] || []).forEach(function (x) { ck[x.day] = x.data || {}; });
       var P = (r[1] || [])[0] || null, di = gIdx(P, ck, t);
-      GYM = { c: c, P: P, ck: ck, logs: r[3] || [], di: di, swaps: ((ck[t] || {}).swaps) || {}, done: {} };
-      if (GYM.di < 0 && gDays(P).length) GYM.di = 0, GYM.rest = true;
-      gymRender();
+      var st = { c: c, P: P, ck: ck, logs: r[3] || [], di: di, swaps: ((ck[t] || {}).swaps) || {}, done: {}, day: t, tm: null, note: '' };
+      if (st.di < 0 && gDays(P).length) st.di = 0, st.rest = true;
+      return st;
+    });
+  }
+  function gymPage(arg) {
+    var t = G.today(), ids = String(arg || '').split(',').filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2);
+    var keep = {}; ids.forEach(function (u) { if (PAIR.indexOf(u) >= 0 && GYMS[u] && GYMS[u].day === t) keep[u] = GYMS[u]; });
+    if (!Object.keys(keep).length && gymTm) { clearInterval(gymTm); gymTm = null; }
+    GYMS = keep; PAIR = ids;
+    loading('gym');
+    if (!ids.length) { GYM = null; return gymList(); }
+    Promise.all([loadEx()].concat(ids.map(function (u) { return GYMS[u] ? Promise.resolve(GYMS[u]) : gLoad(u, t); }))).then(function (r) {
+      ids.forEach(function (u, i) { GYMS[u] = r[i + 1]; });
+      GYM = (GYM && GYMS[GYM.c.user_id]) || GYMS[ids[0]];
+      gymRender(); gTick();
     }).catch(fail);
   }
   function gymList() {
@@ -137,21 +146,31 @@
       var pr = {}, ck = {}; (r[1] || []).forEach(function (p) { pr[p.client_id] = p; });
       (r[2] || []).forEach(function (x) { (ck[x.client_id] = ck[x.client_id] || {})[x.day] = x.data || {}; });
       var row = function (c) { var P = pr[c.user_id], i = P ? gIdx(P, ck[c.user_id] || {}, t) : -1, d = gDays(P)[i];
-        return '<a class="cl" href="#gym/' + c.user_id + '"><div><div class="nm">' + esc(c.name) + '</div><div class="sub">' + (!P ? 'ما في خطة تدريب' : d ? 'اليوم: ' + esc(d.title || ('اليوم ' + (i + 1))) : 'اليوم راحة حسب الخطة') + '</div></div><span class="btn sm gold">ابدأ ▶</span></a>'; };
+        var on = gymPick && gymPick.indexOf(c.user_id) >= 0;
+        return '<a class="cl' + (on ? ' gpick' : '') + '" href="#gym/' + c.user_id + '" data-gu="' + c.user_id + '"><div><div class="nm">' + esc(c.name) + '</div><div class="sub">' + (!P ? 'ما في خطة تدريب' : d ? 'اليوم: ' + esc(d.title || ('اليوم ' + (i + 1))) : 'اليوم راحة حسب الخطة') + '</div></div>' +
+          (gymPick ? '<span class="btn sm ' + (on ? 'gold' : 'ghost') + '">' + (on ? '✓ ' + (gymPick.indexOf(c.user_id) + 1) : 'اختار') + '</span>' : '<span class="btn sm gold">ابدأ ▶</span>') + '</a>'; };
       var cl = r[0] || [], pv = cl.filter(isPriv), ot = cl.filter(function (c) { return !isPriv(c); });
-      $('#main').innerHTML = '<h2 class="h2">🏋️ وضع الجيم</h2><p class="muted" style="margin-top:-4px">اختار المشترك اللي معك هلق. بتسجّل أوزانه عنه وبتنحفظ بسجلّه وبيشوفها بتطبيقه.</p>' +
+      $('#main').innerHTML = '<div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><h2 class="h2" style="margin:0;flex:1">🏋️ وضع الجيم</h2><button class="btn sm ' + (gymPick ? 'gold' : 'ghost') + '" id="gpair">' + (gymPick ? '✕ إلغاء الثنائي' : '👥 تدريب ثنائي') + '</button></div>' +
+        (gymPick ? '<p class="muted" style="margin-top:6px">اختار المشتركين اللي عم تمرّنهم مع بعض (2)، وبعدها اكبس «ابدأ».</p><button class="btn gold block" id="gpgo" style="margin-bottom:6px"' + (gymPick.length === 2 ? '' : ' disabled') + '>ابدأ مع الاتنين ▶ (' + gymPick.length + '/2)</button>'
+          : '<p class="muted" style="margin-top:6px">اختار المشترك اللي معك هلق. بتسجّل أوزانه عنه وبتنحفظ بسجلّه وبيشوفها بتطبيقه.</p>') +
         '<h3 class="h3" style="margin:14px 0 8px">البرايفت</h3><div style="display:grid;gap:8px">' + (pv.length ? pv.map(row).join('') : '<div class="empty">ما في مشتركين برايفت فعّالين.</div>') + '</div>' +
-        (ot.length ? '<details style="margin-top:16px"><summary class="muted" style="cursor:pointer">باقي المشتركين (' + ot.length + ')</summary><div style="display:grid;gap:8px;margin-top:8px">' + ot.map(row).join('') + '</div></details>' : '');
+        (ot.length ? '<details style="margin-top:16px"' + (gymPick && gymPick.some(function (u) { return ot.some(function (c) { return c.user_id === u; }); }) ? ' open' : '') + '><summary class="muted" style="cursor:pointer">باقي المشتركين (' + ot.length + ')</summary><div style="display:grid;gap:8px;margin-top:8px">' + ot.map(row).join('') + '</div></details>' : '');
+      $('#gpair').onclick = function () { gymPick = gymPick ? null : []; gymList(); };
+      var go = $('#gpgo'); if (go) go.onclick = function () { var p = gymPick; gymPick = null; location.hash = '#gym/' + p.join(','); };
+      if (gymPick) $$('[data-gu]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var u = a.getAttribute('data-gu'), k = gymPick.indexOf(u);
+        if (k >= 0) gymPick.splice(k, 1); else if (gymPick.length < 2) gymPick.push(u); else { G.toast('اخترت تنين. شيل واحد لتختار غيره'); return; } gymList(); }; });
     }).catch(fail);
   }
   function gLast(exId) { var t = G.today(); for (var i = 0; i < GYM.logs.length; i++) { var l = GYM.logs[i]; if (l.exercise_id === exId && l.day < t && (l.sets || []).some(function (s) { return s && (s.w || s.r || s.t); })) return l; } return null; }
   function gToday(exId) { var t = G.today(); for (var i = 0; i < GYM.logs.length; i++) { var l = GYM.logs[i]; if (l.exercise_id === exId && l.day === t) return l.sets || []; } return []; }
-  function gBest(exId, timed) { var t = G.today(), b = 0; GYM.logs.forEach(function (l) { if (l.exercise_id === exId && l.day < t) (l.sets || []).forEach(function (s) { var v = gScore(s, timed); if (v > b) b = v; }); }); return b; }
+  function gBest(exId, timed, st) { var t = G.today(), b = 0; (st || GYM).logs.forEach(function (l) { if (l.exercise_id === exId && l.day < t) (l.sets || []).forEach(function (s) { var v = gScore(s, timed); if (v > b) b = v; }); }); return b; }
   function gEx(it, i) { var sw = GYM.swaps[GYM.di + '-' + i]; return (sw && exById(+sw)) || exById(it.ex) || { id: it.ex, name_ar: it.name || 'تمرين' }; }
   function gymRender() {
     var c = GYM.c, ds = gDays(GYM.P), d = ds[GYM.di], g = c.gender === 'female' ? 'female' : 'male';
     var h = '<div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><a class="btn sm ghost" href="#gym">→ المشتركين</a><h2 class="h2" style="margin:0;flex:1">' + esc(c.name) + '</h2><a class="btn sm ghost" href="#client/' + c.user_id + '/training">الخطة</a></div>';
-    if (!ds.length) { $('#main').innerHTML = h + '<div class="empty">ما في خطة تدريب لهالمشترك.</div>'; return; }
+    if (PAIR.length > 1) h = '<div class="gpair">' + PAIR.map(function (u) { var x = GYMS[u]; if (!x) return ''; var xd = gDays(x.P)[x.di];
+      return '<button class="gpt' + (x === GYM ? ' on' : '') + '" data-gp="' + u + '"><b>' + esc(x.c.name.split(' ')[0]) + '</b><small>' + esc(xd ? (xd.title || '') : 'ما في خطة') + '</small><span class="gptm" id="gptm-' + u + '" dir="ltr"></span></button>'; }).join('') + '</div>' + h;
+    if (!ds.length) { $('#main').innerHTML = h + '<div class="empty">ما في خطة تدريب لهالمشترك.</div>'; gBindPair(); return; }
     h += (GYM.rest ? '<p class="muted">اليوم مو يوم تمرين حسب خطته. اختار اليوم اللي بدك ياه:</p>' : '') +
       '<div class="chips" style="margin-top:10px">' + ds.map(function (x, i) { return '<button class="chip' + (i === GYM.di ? ' on' : '') + '" data-gd="' + i + '">' + esc(x.title || ('اليوم ' + (i + 1))) + '</button>'; }).join('') + '</div>';
     if (d.notes) h += '<p class="muted" style="font-size:13.5px">' + esc(d.notes) + '</p>';
@@ -173,8 +192,8 @@
       }
       h += '</div><button class="btn sm ghost" data-gadd style="margin-top:6px">+ جولة</button></div>';
     });
-    h += '<label class="field" style="margin-top:14px"><span>ملاحظة عن الجلسة (بتنحفظ بملاحظاتك الخاصة عن المشترك)</span><textarea class="input" id="gnote" placeholder="مثلاً: ركبته وجعته بالسكوات، خففنا الوزن"></textarea></label>' +
-      '<button class="btn gold block" id="gend" style="margin-top:10px">✓ خلّصت الجلسة</button><div style="height:90px"></div>' +
+    h += '<label class="field" style="margin-top:14px"><span>ملاحظة عن الجلسة (بتنحفظ بملاحظاتك الخاصة عن المشترك)</span><textarea class="input" id="gnote" placeholder="مثلاً: ركبته وجعته بالسكوات، خففنا الوزن">' + esc(GYM.note || '') + '</textarea></label>' +
+      '<button class="btn gold block" id="gend" style="margin-top:10px">✓ خلّصت ' + (PAIR.length > 1 ? 'جلسة ' + esc(c.name.split(' ')[0]) : 'الجلسة') + '</button><div style="height:90px"></div>' +
       '<div class="gtm" id="gtm" hidden><b id="gtv">0:00</b><span class="muted" id="gtl"></span><button class="btn sm ghost" id="gt15">+15ث</button><button class="btn sm ghost" id="gtx">✕</button></div>';
     $('#main').innerHTML = h;
     $$('[data-gd]').forEach(function (b) { b.onclick = function () { GYM.di = +b.getAttribute('data-gd'); GYM.rest = false; gymRender(); }; });
@@ -189,31 +208,50 @@
       $('[data-gsw]', box).onclick = function () { gSwap(+box.getAttribute('data-gi'), +box.getAttribute('data-ex')); };
     });
     $('#gend').onclick = gEnd;
+    $('#gnote').oninput = function () { GYM.note = this.value; };
+    $('#gt15').onclick = function () { if (GYM.tm) { GYM.tm.end += 15000; GYM.tm.fired = false; } gTick(); };
+    $('#gtx').onclick = function () { GYM.tm = null; gTick(); };
+    gBindPair(); gTick();
+  }
+  function gBindPair() {
+    $$('[data-gp]').forEach(function (b) { b.onclick = function () { var x = GYMS[b.getAttribute('data-gp')]; if (!x || x === GYM) return; gFlush(); GYM = x; gymRender(); window.scrollTo(0, 0); }; });
+  }
+  function gFlush() { /* save anything typed but not yet saved before switching client */
+    $$('.gx').forEach(function (box) { var k = GYM.c.user_id + ':' + box.getAttribute('data-ex'); if (gymSave[k]) gSaveNow(box, true, GYM); });
   }
   gymRender.bindRow = function (box, row) {
     $$('input', row).forEach(function (inp) { inp.oninput = function () { gQueue(box); }; });
     $('[data-gok]', row).onclick = function () { $$('input', row).forEach(function (inp) { if (!inp.value.trim() && inp.placeholder && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; }); row.classList.add('ok'); gSaveNow(box); gTimer(+box.getAttribute('data-rest'), $('.gnm', box).textContent); };
   };
-  function gQueue(box) { var id = box.getAttribute('data-ex'); clearTimeout(gymSave[id]); gymSave[id] = setTimeout(function () { gSaveNow(box, true); }, 900); }
-  function gSaveNow(box, quiet) {
-    var id = +box.getAttribute('data-ex'), timed = box.getAttribute('data-timed') === '1', t = G.today(); clearTimeout(gymSave[id]);
+  function gQueue(box) { var st = GYM, k = st.c.user_id + ':' + box.getAttribute('data-ex'); clearTimeout(gymSave[k]); gymSave[k] = setTimeout(function () { gSaveNow(box, true, st); }, 900); }
+  function gSaveNow(box, quiet, st) {
+    st = st || GYM;
+    var id = +box.getAttribute('data-ex'), timed = box.getAttribute('data-timed') === '1', t = G.today(), k = st.c.user_id + ':' + id; clearTimeout(gymSave[k]); delete gymSave[k];
     var sets = $$('.gs', box).map(function (row) { var s = {}; $$('input', row).forEach(function (inp) { var v = inp.value.trim(); if (v) s[inp.getAttribute('data-f')] = v; }); return s; });
     while (sets.length && !Object.keys(sets[sets.length - 1]).length) sets.pop();
-    var prev = gBest(id, timed), now = 0; sets.forEach(function (s) { var v = gScore(s, timed); if (v > now) now = v; });
-    GYM.logs = GYM.logs.filter(function (l) { return !(l.day === t && l.exercise_id === id); }); GYM.logs.unshift({ day: t, exercise_id: id, sets: sets });
-    S.upsert('coach_logs', { client_id: GYM.c.user_id, day: t, exercise_id: id, sets: sets, updated_at: new Date().toISOString() }, 'client_id,day,exercise_id')
+    var prev = gBest(id, timed, st), now = 0; sets.forEach(function (s) { var v = gScore(s, timed); if (v > now) now = v; });
+    st.logs = st.logs.filter(function (l) { return !(l.day === t && l.exercise_id === id); }); st.logs.unshift({ day: t, exercise_id: id, sets: sets });
+    S.upsert('coach_logs', { client_id: st.c.user_id, day: t, exercise_id: id, sets: sets, updated_at: new Date().toISOString() }, 'client_id,day,exercise_id')
       .then(function () { if (!quiet) G.toast('انحفظ ✓'); }).catch(function () { G.toast('ما انحفظ، تأكد من الإنترنت'); });
-    if (!quiet && prev > 0 && now > prev * 1.001 && !GYM.done[id]) { GYM.done[id] = 1; setTimeout(function () { G.toast('🏆 رقم قياسي جديد لـ ' + GYM.c.name.split(' ')[0] + '!'); }, 900); }
+    if (!quiet && prev > 0 && now > prev * 1.001 && !st.done[id]) { st.done[id] = 1; setTimeout(function () { G.toast('🏆 رقم قياسي جديد لـ ' + st.c.name.split(' ')[0] + '!'); }, 900); }
   }
-  function gTimer(sec, label) {
-    var box = $('#gtm'); if (!box) return; var end = Date.now() + sec * 1000; box.hidden = false; $('#gtl').textContent = 'راحة · ' + label.replace(/^\d+\.\s*/, '');
-    if (gymTm) clearInterval(gymTm);
-    var tick = function () { var l = Math.max(0, Math.round((end - Date.now()) / 1000)); $('#gtv').textContent = Math.floor(l / 60) + ':' + G.pad(l % 60);
-      box.classList.toggle('end', l <= 5);
-      if (!l) { clearInterval(gymTm); gymTm = null; gBeep(); if (navigator.vibrate) try { navigator.vibrate([300, 150, 300]); } catch (e) {} setTimeout(function () { box.hidden = true; }, 3000); } };
-    tick(); gymTm = setInterval(tick, 300);
-    $('#gt15').onclick = function () { end += 15000; if (!gymTm) { box.hidden = false; gymTm = setInterval(tick, 300); } };
-    $('#gtx').onclick = function () { clearInterval(gymTm); gymTm = null; box.hidden = true; };
+  function gTimer(sec, label) { GYM.tm = { end: Date.now() + sec * 1000, label: label.replace(/^\d+\.\s*/, ''), fired: false }; gTick(); }
+  function gTick() {
+    if (!/^#gym\//.test(location.hash)) { if (gymTm) clearInterval(gymTm); gymTm = null; return; }
+    var any = false, now = Date.now();
+    PAIR.forEach(function (u) { var x = GYMS[u]; if (!x || !x.tm) return;
+      var l = Math.max(0, Math.round((x.tm.end - now) / 1000)), el = $('#gptm-' + u);
+      if (el) { el.textContent = l ? Math.floor(l / 60) + ':' + G.pad(l % 60) : '✓ جاهز'; el.classList.toggle('end', l <= 5); }
+      if (!l && !x.tm.fired) { x.tm.fired = true; x.tm.doneAt = now; gBeep(); if (navigator.vibrate) try { navigator.vibrate([300, 150, 300]); } catch (e) {}
+        if (x !== GYM) G.toast('⏱️ خلصت راحة ' + x.c.name.split(' ')[0]); }
+      if (x.tm.fired && now - x.tm.doneAt > 3000) { x.tm = null; if (el) el.textContent = ''; return; }
+      any = true; });
+    var box = $('#gtm');
+    if (box) { var m = GYM && GYM.tm; box.hidden = !m;
+      if (m) { var l = Math.max(0, Math.round((m.end - now) / 1000)); $('#gtv').textContent = Math.floor(l / 60) + ':' + G.pad(l % 60); box.classList.toggle('end', l <= 5);
+        $('#gtl').textContent = 'راحة · ' + (PAIR.length > 1 ? GYM.c.name.split(' ')[0] + ' · ' : '') + m.label; } }
+    if (any && !gymTm) gymTm = setInterval(gTick, 300);
+    if (!any && gymTm) { clearInterval(gymTm); gymTm = null; }
   }
   function gBeep() { try { var A = window.AudioContext || window.webkitAudioContext, a = new A(); [0, .35, .7].forEach(function (d) { var o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.25, a.currentTime + d); o.start(a.currentTime + d); o.stop(a.currentTime + d + .2); }); } catch (e) {} }
   function gCheckin(patch) {
@@ -239,15 +277,18 @@
     });
   }
   function gEnd() {
-    $$('.gx').forEach(function (box) { if ($$('input', box).some(function (x) { return x.value.trim(); })) gSaveNow(box, true); });
-    var note = $('#gnote').value.trim(), uid = GYM.c.user_id, t = G.today(), sets = 0, exs = 0;
+    $$('.gx').forEach(function (box) { if ($$('input', box).some(function (x) { return x.value.trim(); })) gSaveNow(box, true, GYM); });
+    var note = $('#gnote').value.trim(), uid = GYM.c.user_id, me = GYM, t = G.today(), sets = 0, exs = 0;
     GYM.logs.forEach(function (l) { if (l.day === t) { var n = (l.sets || []).filter(function (s) { return s && (s.w || s.r || s.t); }).length; if (n) { exs++; sets += n; } } });
     var b = $('#gend'); b.disabled = true;
     var jobs = [gCheckin(function (d) { d.train = 'yes'; d.gym = { by: 'coach', day: GYM.di }; })];
     if (note) jobs.push(S.rest('coach_private_notes', 'select=note&client_id=eq.' + uid).then(function (r) {
       var old = (r && r[0] && r[0].note) || ''; return S.upsert('coach_private_notes', { client_id: uid, note: '🏋️ ' + t + ': ' + note + (old ? '\n' + old : ''), updated_at: new Date().toISOString() }, 'client_id');
     }));
-    Promise.all(jobs).then(function () { if (gymTm) clearInterval(gymTm); gymTm = null; G.toast('انحفظت الجلسة ✓ ' + exs + ' تمارين، ' + sets + ' جولة'); location.hash = '#gym'; })
+    Promise.all(jobs).then(function () {
+      G.toast('انحفظت جلسة ' + GYM.c.name.split(' ')[0] + ' ✓ ' + exs + ' تمارين، ' + sets + ' جولة');
+      var rest = PAIR.filter(function (u) { return u !== uid; }); GYM.tm = null; delete GYMS[uid];
+      GYM = rest.length ? GYMS[rest[0]] : null; location.hash = rest.length ? '#gym/' + rest.join(',') : '#gym'; })
       .catch(function (e) { b.disabled = false; G.toast(G.errText(e)); });
   }
 
