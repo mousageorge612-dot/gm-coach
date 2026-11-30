@@ -643,9 +643,8 @@
         q[2].map(function (o) { return '<button class="chip' + (String(c[q[0]]) === o[0] ? ' on' : '') + '" data-ck="' + q[0] + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
     });
     h += waterSlider(c);
-    h += '<div class="grid2"><label class="field"><span>الوزن (كغ) اختياري</span><input class="input" id="ck-w" inputmode="decimal" value="' + esc(c.weight || '') + '"></label>' +
-      '<label class="field"><span>الخصر (سم) اختياري</span><input class="input" id="ck-waist" inputmode="decimal" value="' + esc(c.waist || '') + '"></label></div>' +
-      '<label class="field"><span>ملاحظة للكوتش</span><textarea class="input" id="ck-note" rows="2">' + esc(c.note || '') + '</textarea></label>' +
+    /* daily weight/waist removed from the progress tab (George 2026-11-30); weight stays in the weekly check-in */
+    h += '<label class="field"><span>ملاحظة للكوتش</span><textarea class="input" id="ck-note" rows="2">' + esc(c.note || '') + '</textarea></label>' +
       '<button class="btn gold block" id="ck-save">حفظ</button><div class="muted" style="font-size:12px;text-align:center;margin-top:6px">كل شي بينحفظ لحالو، الزر للتأكيد بس.</div></div>';
     h += weekCard(new Date().getDay() === 0);
     var dots = '';
@@ -790,9 +789,9 @@
     $$('[data-wa]').forEach(function (b) { b.onclick = function () { addWater(parseFloat(b.getAttribute('data-wa'))); }; });
     var wsl = $('#wsl'); if (wsl) { var last = wsl.value; wsl.oninput = function () { wsl.style.setProperty('--p', Math.round(wsl.value / wsl.max * 100) + '%'); if (wsl.value !== last && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} last = wsl.value; setWater(parseFloat(wsl.value)); }; }
     $$('[data-ck]').forEach(function (b) { b.onclick = function () { var c = todayC(); c[b.getAttribute('data-ck')] = b.getAttribute('data-v'); $$('[data-ck="' + b.getAttribute('data-ck') + '"]').forEach(function (x) { x.classList.toggle('on', x === b); }); autoSave(); }; });
-    [['ck-w', 'weight'], ['ck-waist', 'waist'], ['ck-note', 'note']].forEach(function (f) { var el = $('#' + f[0]); if (el) el.oninput = function () { var c = todayC(); c[f[1]] = el.value.trim(); autoSave(); }; });
+    [['ck-note', 'note']].forEach(function (f) { var el = $('#' + f[0]); if (el) el.oninput = function () { var c = todayC(); c[f[1]] = el.value.trim(); autoSave(); }; });
     var phEl = $('#photos'); if (phEl) G.photosUI(S, S.a.uid, phEl);
-    var sv = $('#ck-save'); if (sv) sv.onclick = function () { var t = G.today(), c = todayC(); c.weight = $('#ck-w').value.trim(); c.waist = $('#ck-waist').value.trim(); c.note = $('#ck-note').value.trim(); saveCheckin(t).then(render); };
+    var sv = $('#ck-save'); if (sv) sv.onclick = function () { var t = G.today(), c = todayC(); c.note = $('#ck-note').value.trim(); saveCheckin(t).then(render); };
     var lo = $('#lo'); if (lo) lo.onclick = logout;
     var snd = $('#snd'); if (snd) snd.onclick = function () {
       try { localStorage.setItem('gmc_sound', soundOn() ? '0' : '1'); } catch (e) {}
