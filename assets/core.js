@@ -140,6 +140,7 @@
   var PB = 'coach-photos', POSES = [['front', 'أمامية'], ['side', 'جانبية'], ['back', 'خلفية']];
   function photosUI(S, uid, el, o) {
     o = o || {};
+    function rmObj(path) { return S.api('/storage/v1/object/' + PB + '/' + path, { method: 'DELETE' }).catch(function () {}); }
     var upDate = null;
     function load() {
       return S.rest('coach_photos', 'select=taken,pose,path&client_id=eq.' + uid + '&order=taken.desc').then(draw)
@@ -175,7 +176,8 @@
       el.innerHTML = h;
       $$('[data-p]', el).forEach(function (b) {
         S.blobUrl(PB, b.getAttribute('data-p')).then(function (u) { b.style.backgroundImage = 'url(' + u + ')'; }).catch(function () {});
-        if (b.hasAttribute('data-d')) b.onclick = function () {
+        if (b.hasAttribute('data-d') && o.coach) b.onclick = function () { manage(b.getAttribute('data-d'), b.getAttribute('data-pose')); };
+        else if (b.hasAttribute('data-d')) b.onclick = function () {
           var d = b.getAttribute('data-d'), pose = b.getAttribute('data-pose'), a = sets[first] && sets[first][pose], two = a && d !== first;
           sheet('<div class="h2">' + (two ? 'مقارنة مع البداية' : d) + '</div><div class="' + (two ? 'grid2' : '') + '">' +
             (two ? '<div><div class="muted" style="font-size:12px;text-align:center" dir="ltr">' + first + '</div><img class="phbig" id="pb1"></div>' : '') +
@@ -185,15 +187,52 @@
           });
         };
       });
+      /* coach only: replace / move (date or pose) / delete one photo, for photos added by mistake */
+      function manage(d, ps) {
+        var x = sets[d][ps], lbl = function (k) { return POSES.filter(function (p) { return p[0] === k; })[0][1]; };
+        sheet('<div class="h2">' + lbl(ps) + ' · <span dir="ltr">' + d + '</span></div><img class="phbig" id="pbm">' +
+          '<div class="grid2" style="margin-top:10px"><button class="btn ghost block" id="pm-rep">↻ استبدال الصورة</button><button class="btn ghost block" id="pm-del" style="color:var(--red)">🗑 حذف</button></div>' +
+          '<div class="card" style="margin-top:10px"><b style="font-size:14px">نقل لتاريخ أو وضعية تانية</b><div class="grid2" style="margin-top:8px">' +
+          '<label class="field"><span>التاريخ</span><input class="input" type="date" id="pm-d" value="' + d + '"></label>' +
+          '<label class="field"><span>الوضعية</span><select class="input" id="pm-p">' + POSES.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === ps ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label></div>' +
+          '<button class="btn gold block" id="pm-mv">نقل</button></div><input type="file" accept="image/*" id="pm-f" hidden>', function (bd) {
+          S.blobUrl(PB, x).then(function (u) { $('#pbm', bd).src = u; }).catch(function () {});
+          var row = 'client_id=eq.' + uid + '&taken=eq.' + d + '&pose=eq.' + ps, fail = function () { toast('ما زبط، جرب مرة تانية'); };
+          $('#pm-del', bd).onclick = function () {
+            if (!confirm('حذف الصورة ال' + lbl(ps) + ' تبع ' + d + '؟ ما بترجع.')) return;
+            S.rest('coach_photos', row, { method: 'DELETE' }).then(function () { return rmObj(x); })
+              .then(function () { closeSheet(); toast('انحذفت ✓'); load(); }, fail);
+          };
+          var pf = $('#pm-f', bd);
+          $('#pm-rep', bd).onclick = function () { pf.value = ''; pf.click(); };
+          pf.onchange = function () {
+            var f = pf.files && pf.files[0]; if (!f) return;
+            var np = uid + '/' + d + '-' + ps + '-' + Date.now().toString(36) + '.webp'; toast('عم ترتفع...');
+            shrink(f, 1400).then(function (b) { return S.upload(np, b, PB); })
+              .then(function () { return S.rest('coach_photos', row, { method: 'PATCH', body: { path: np } }); })
+              .then(function () { return rmObj(x); })
+              .then(function () { closeSheet(); toast('تبدّلت الصورة ✓'); load(); }, fail);
+          };
+          $('#pm-mv', bd).onclick = function () {
+            var nd = $('#pm-d', bd).value, npo = $('#pm-p', bd).value; if (!nd || (nd === d && npo === ps)) return closeSheet();
+            var other = sets[nd] && sets[nd][npo];
+            if (other && !confirm('في صورة ' + lbl(npo) + ' بتاريخ ' + nd + '. رح تنحذف وتحل محلها هالصورة. موافق؟')) return;
+            (other ? S.rest('coach_photos', 'client_id=eq.' + uid + '&taken=eq.' + nd + '&pose=eq.' + npo, { method: 'DELETE' }).then(function () { return rmObj(other); }) : Promise.resolve())
+              .then(function () { return S.rest('coach_photos', row, { method: 'PATCH', body: { taken: nd, pose: npo } }); })
+              .then(function () { closeSheet(); toast('انتقلت ✓'); load(); }, fail);
+          };
+        });
+      }
       var di = $('#ph-date', el); if (di) di.onchange = function () { if (di.value) { upDate = di.value; draw(rows); } };
       var fi = $('#ph-file', el), pose = null;
       $$('[data-up]', el).forEach(function (b) { b.onclick = function () { pose = b.getAttribute('data-up'); fi.value = ''; fi.click(); }; });
       if (fi) fi.onchange = function () {
         var f = fi.files && fi.files[0]; if (!f || !pose) return;
-        var path = uid + '/' + upDate + '-' + pose + '.webp', btn = $('[data-up="' + pose + '"]', el);
+        var old = (sets[upDate] || {})[pose], path = uid + '/' + upDate + '-' + pose + '-' + Date.now().toString(36) + '.webp', btn = $('[data-up="' + pose + '"]', el);
         btn.classList.add('busy'); btn.disabled = true;
         shrink(f, 1400).then(function (b) { return S.upload(path, b, PB); })
           .then(function () { return S.upsert('coach_photos', { client_id: uid, taken: upDate, pose: pose, path: path }, 'client_id,taken,pose'); })
+          .then(function () { if (old && old !== path) return rmObj(old); })
           .then(function () { return S.blobUrl(PB, path, true); })
           .then(function () { toast('انرفعت الصورة ✓'); return load(); })
           .catch(function () { btn.classList.remove('busy'); btn.disabled = false; toast('ما انرفعت الصورة، جرب مرة تانية'); });
