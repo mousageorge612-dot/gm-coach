@@ -168,7 +168,7 @@
     }
     h += kcalCard(c, true);
     // water
-    h += '<div class="card" style="padding:10px 12px">' + waterBox(c) + '</div>';
+    /* water lives only in the progress tab (slider), George 2026-11-30 */
     // check-in status
     var ans = CHK.filter(function (q) { return c[q[0]]; }).length;
     h += '<div class="card"><div class="row"><div><b>تشيك اليوم</b><div class="muted" style="font-size:13px">' + (ans === CHK.length ? 'مكتمل ✓ شكراً' : 'جاوبت ' + ans + ' من ' + CHK.length + ' أسئلة') + '</div></div>' +
