@@ -635,12 +635,37 @@
     ['sleep', 'النوم', [['8', '+8 س'], ['7', '7 س'], ['6', '6 س'], ['5', '-5 س']]],
     ['energy', 'طاقتك', [['high', 'عالية'], ['mid', 'متوسطة'], ['low', 'منخفضة']]]
   ];
+  /* sliders for sleep / food / cardio minutes (George 2026-12-01: "more practical" than fixed chips) */
+  var RG = {
+    sleep: { t: 'النوم', min: 3, max: 12, step: 0.5, def: 7, u: function (v) { return v + ' ساعات'; },
+      hint: function (v) { return v < 6 ? 'قليل، حاول تنام أبكر 😴' : v < 7 ? 'مقبول' : v <= 9 ? 'ممتاز 💪' : 'كتير شوي'; }, ends: ['3', '12'] },
+    food: { t: 'التزامك بالأكل', min: 0, max: 100, step: 10, def: 100, u: function (v) { return v + '%'; },
+      hint: function (v) { return v >= 100 ? 'التزام كامل 🔥' : v >= 80 ? 'ممتاز' : v >= 60 ? 'منيح' : v >= 40 ? 'نص نص' : 'يوم صعب، بكرا أحسن'; }, ends: ['0%', '100%'] },
+    cardio_min: { t: 'مدة الكارديو', min: 5, max: 120, step: 5, def: 20, u: function (v) { return v + ' دقيقة'; }, hint: function () { return ''; }, ends: ['5', '120'], quick: [10, 15, 20, 30, 45, 60] }
+  };
+  function rgBox(k, c) {
+    var r = RG[k], has = c[k] != null && c[k] !== '', v = has ? Math.min(r.max, Math.max(r.min, parseFloat(c[k]) || r.min)) : r.def, p = Math.round((v - r.min) / (r.max - r.min) * 100);
+    return '<div class="rgb" style="margin-bottom:12px;padding:10px;border:1px solid #2a2a2a;border-radius:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>' + r.t + '</b>' +
+      '<span id="rv-' + k + '" style="font-weight:900;color:var(--gold)">' + (has ? r.u(v) + ' <small class="muted" style="font-weight:400">' + r.hint(v) + '</small>' : '<small class="muted" style="font-weight:400">اسحب وحدد</small>') + '</span></div>' +
+      (r.quick ? '<div class="chips" style="margin:8px 0 0;flex-wrap:wrap">' + r.quick.map(function (q) { return '<button class="chip' + (has && v === q ? ' on' : '') + '" data-rq="' + k + '" data-v="' + q + '">' + q + ' د</button>'; }).join('') + '</div>' : '') +
+      '<input type="range" class="wsl" data-rg="' + k + '" min="' + r.min + '" max="' + r.max + '" step="' + r.step + '" value="' + v + '" aria-label="' + r.t + '" style="--p:' + (has ? p : 0) + '%">' +
+      '<div class="muted" style="display:flex;justify-content:space-between;font-size:12px;direction:ltr;margin-top:2px"><span>' + r.ends[0] + '</span><span>' + r.ends[1] + '</span></div></div>';
+  }
+  function setRg(k, v, el) {
+    var r = RG[k], c = todayC(); v = Math.min(r.max, Math.max(r.min, v)); c[k] = String(v);
+    var lab = $('#rv-' + k); if (lab) lab.innerHTML = r.u(v) + ' <small class="muted" style="font-weight:400">' + r.hint(v) + '</small>';
+    var sl = el || $('[data-rg="' + k + '"]'); if (sl) { if (+sl.value !== v) sl.value = v; sl.style.setProperty('--p', Math.round((v - r.min) / (r.max - r.min) * 100) + '%'); }
+    $$('[data-rq="' + k + '"]').forEach(function (x) { x.classList.toggle('on', +x.getAttribute('data-v') === v); });
+    autoSave();
+  }
   function progView() {
     var t = G.today(), c = D.checkins[t] || {};
     var h = '<div class="dayhead"><div class="en">DAILY CHECK-IN</div><div class="h1">تشيك اليوم</div><div class="muted" style="font-size:13px">' + G.WD[new Date().getDay()] + ' ' + t + ' · 🔥 ' + streak() + ' يوم متتالي</div></div><div class="card">';
     CHK.forEach(function (q) {
+      if (RG[q[0]]) { h += rgBox(q[0], c); return; }
       h += '<div style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px">' + q[1] + '</div><div class="chips" style="margin:0;flex-wrap:wrap">' +
         q[2].map(function (o) { return '<button class="chip' + (String(c[q[0]]) === o[0] ? ' on' : '') + '" data-ck="' + q[0] + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+      if (q[0] === 'cardio') h += '<div id="cmbox"' + (c.cardio === 'yes' ? '' : ' hidden') + '>' + rgBox('cardio_min', c) + '</div>';
     });
     h += waterSlider(c);
     /* daily weight/waist removed from the progress tab (George 2026-11-30); weight stays in the weekly check-in */
@@ -776,7 +801,7 @@
       b.onclick = function () {
         var t = G.today(), c = todayC(), i = b.getAttribute('data-meal'); c.meals = c.meals || {};
         c.meals[i] = !c.meals[i]; var n = (D.nutrition.data.meals || []).length, k = 0; for (var j = 0; j < n; j++) if (c.meals[j]) k++;
-        c.food = String(n ? Math.round(k / n * 4) * 25 : 0); saveCheckin(t, true); render();
+        c.food = String(n ? Math.round(k / n * 10) * 10 : 0); saveCheckin(t, true); render();
       };
     });
     var opa = $('#op-add'); if (opa) opa.onclick = offplanSheet;
@@ -788,6 +813,9 @@
     var ppo = $('#pp-orig'); if (ppo) ppo.onclick = function () { var c = todayC(); if (c.useOrig) delete c.useOrig; else c.useOrig = true; dayIdx = null; saveCheckin(G.today(), true); render(); };
     $$('[data-wa]').forEach(function (b) { b.onclick = function () { addWater(parseFloat(b.getAttribute('data-wa'))); }; });
     var wsl = $('#wsl'); if (wsl) { var last = wsl.value; wsl.oninput = function () { wsl.style.setProperty('--p', Math.round(wsl.value / wsl.max * 100) + '%'); if (wsl.value !== last && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} last = wsl.value; setWater(parseFloat(wsl.value)); }; }
+    $$('[data-rg]').forEach(function (sl) { var k = sl.getAttribute('data-rg'), last = sl.value; sl.oninput = function () { if (sl.value !== last && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} last = sl.value; setRg(k, parseFloat(sl.value), sl); }; });
+    $$('[data-rq]').forEach(function (b) { b.onclick = function () { setRg(b.getAttribute('data-rq'), +b.getAttribute('data-v')); }; });
+    $$('[data-ck="cardio"]').forEach(function (b) { b.addEventListener('click', function () { var m = $('#cmbox'); if (m) m.hidden = b.getAttribute('data-v') !== 'yes'; }); });
     $$('[data-ck]').forEach(function (b) { b.onclick = function () { var c = todayC(); c[b.getAttribute('data-ck')] = b.getAttribute('data-v'); $$('[data-ck="' + b.getAttribute('data-ck') + '"]').forEach(function (x) { x.classList.toggle('on', x === b); }); autoSave(); }; });
     [['ck-note', 'note']].forEach(function (f) { var el = $('#' + f[0]); if (el) el.oninput = function () { var c = todayC(); c[f[1]] = el.value.trim(); autoSave(); }; });
     var phEl = $('#photos'); if (phEl) G.photosUI(S, S.a.uid, phEl);
