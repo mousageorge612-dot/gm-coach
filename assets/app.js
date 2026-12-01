@@ -40,6 +40,7 @@
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
       // keep today's unsaved local edits (autosave may still be pending)
       if (D && D.checkins && D.checkins[G.today()] && wTimer) n.checkins[G.today()] = D.checkins[G.today()];
+      if (D && D.checkins && ckDay && D.checkins[ckDay] && wTimer) n.checkins[ckDay] = D.checkins[ckDay];
       var ids = [], tc = n.checkins[G.today()] || {};
       if (n.training && n.training.data && n.training.data.days) n.training.data.days.forEach(function (d) { (d.items || []).forEach(function (it) { if (it.ex && ids.indexOf(it.ex) < 0) ids.push(it.ex); }); });
       Object.keys(tc.swaps || {}).forEach(function (k) { var v = tc.swaps[k]; if (v && ids.indexOf(v) < 0) ids.push(v); });
@@ -94,7 +95,7 @@
     $$('[data-tab]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tab')); }; });
     bind();
   }
-  function go(t) { tab = t; try { localStorage.setItem('gmc_tab', tab); } catch (e) {} render(); window.scrollTo(0, 0); }
+  function go(t) { if (t !== 'prog') ckDay = null; tab = t; try { localStorage.setItem('gmc_tab', tab); } catch (e) {} render(); window.scrollTo(0, 0); }
   function firstName() { return String(D.me.name || '').split(' ')[0]; }
   function daysLeft() { return D.me.end_date ? G.diffDays(G.today(), D.me.end_date) : null; }
   function expired() { var d = daysLeft(); return d !== null && d < 0; }
@@ -109,6 +110,10 @@
       '<a class="btn gold block" target="_blank" rel="noopener" href="' + waLink('مرحبا كوتش جورج، بدي جدّد اشتراكي (' + D.me.name + ')') + '">جدّد على واتساب</a></div>';
   }
   function todayC() { var t = G.today(); return (D.checkins[t] = D.checkins[t] || {}); }
+  /* daily check-in can be filled for today or up to 3 days back (George 2026-12-01: client forgot yesterday) */
+  var ckDay = null;
+  function ckD() { var t = G.today(); if (!ckDay || ckDay > t || ckDay < G.addDays(t, -3)) ckDay = t; return ckDay; }
+  function ckC() { var d = ckD(); return (D.checkins[d] = D.checkins[d] || {}); }
 
   /* ---------- streak / logged days ---------- */
   function logged(day) {
@@ -652,15 +657,21 @@
       '<div class="muted" style="display:flex;justify-content:space-between;font-size:12px;direction:ltr;margin-top:2px"><span>' + r.ends[0] + '</span><span>' + r.ends[1] + '</span></div></div>';
   }
   function setRg(k, v, el) {
-    var r = RG[k], c = todayC(); v = Math.min(r.max, Math.max(r.min, v)); c[k] = String(v);
+    var r = RG[k], c = ckC(); v = Math.min(r.max, Math.max(r.min, v)); c[k] = String(v);
     var lab = $('#rv-' + k); if (lab) lab.innerHTML = r.u(v) + ' <small class="muted" style="font-weight:400">' + r.hint(v) + '</small>';
     var sl = el || $('[data-rg="' + k + '"]'); if (sl) { if (+sl.value !== v) sl.value = v; sl.style.setProperty('--p', Math.round((v - r.min) / (r.max - r.min) * 100) + '%'); }
     $$('[data-rq="' + k + '"]').forEach(function (x) { x.classList.toggle('on', +x.getAttribute('data-v') === v); });
     autoSave();
   }
   function progView() {
-    var t = G.today(), c = D.checkins[t] || {};
-    var h = '<div class="dayhead"><div class="en">DAILY CHECK-IN</div><div class="h1">تشيك اليوم</div><div class="muted" style="font-size:13px">' + G.WD[new Date().getDay()] + ' ' + t + ' · 🔥 ' + streak() + ' يوم متتالي</div></div><div class="card">';
+    var t = ckD(), td = G.today(), c = D.checkins[t] || {}, past = t !== td;
+    var h = '<div class="dayhead"><div class="en">DAILY CHECK-IN</div><div class="h1">' + (past ? 'تشيك ' + G.WD[G.parseD(t).getDay()] : 'تشيك اليوم') + '</div><div class="muted" style="font-size:13px">' + G.WD[G.parseD(t).getDay()] + ' ' + t + ' · 🔥 ' + streak() + ' يوم متتالي</div></div>' +
+      '<div class="chips" style="margin:0 0 10px;flex-wrap:wrap">' + [0, 1, 2, 3].map(function (k) {
+        var d = G.addDays(td, -k), lb = k === 0 ? 'اليوم' : k === 1 ? 'مبارح' : G.WD[G.parseD(d).getDay()];
+        return '<button class="chip' + (d === t ? ' on' : '') + '" data-ckday="' + d + '">' + lb + (k && !logged(d) ? ' <span style="color:var(--red)">•</span>' : '') + '</button>';
+      }).join('') + '</div>' +
+      (past ? '<div class="card" style="border-color:var(--gold);padding:10px 12px;font-size:13.5px;margin-bottom:10px">عم تسجّل ل<b>' + (t === G.addDays(td, -1) ? 'مبارح' : G.WD[G.parseD(t).getDay()]) + '</b> (' + t + '). كل شي بينحفظ لهاليوم. <button class="btn sm ghost" data-ckday="' + td + '" style="margin-top:6px">رجوع لليوم</button></div>' : '') +
+      '<div class="card">';
     CHK.forEach(function (q) {
       if (RG[q[0]]) { h += rgBox(q[0], c); return; }
       h += '<div style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px">' + q[1] + '</div><div class="chips" style="margin:0;flex-wrap:wrap">' +
@@ -716,14 +727,14 @@
       '<div class="row muted" style="font-size:12px;direction:ltr;margin-top:2px"><span>0</span><span>' + fmtL(tg) + ' L 🎯</span><span>' + fmtL(mx) + ' L</span></div></div>';
   }
   function setWater(v) {
-    var c = todayC(); c.water = fmtL(Math.max(0, Math.min(10, v)));
+    var c = ckC(); c.water = fmtL(Math.max(0, Math.min(10, v)));
     var b = $('#wbox'); if (b) b.innerHTML = waterInner(c);
     autoSave();
   }
   var wTimer;
-  function autoSave() { var t = G.today(); saveCache(); clearTimeout(wTimer); wTimer = setTimeout(function () { wTimer = null; saveCheckin(t, true); }, 1200); }
+  function autoSave() { var t = tab === 'prog' ? ckD() : G.today(); saveCache(); clearTimeout(wTimer); wTimer = setTimeout(function () { wTimer = null; saveCheckin(t, true); }, 1200); }
   function addWater(d) {
-    var c = todayC();
+    var c = ckC();
     c.water = fmtL(Math.max(0, Math.min(10, (parseFloat(c.water) || 0) + d)));
     var b = $('#wbox'); if (b) b.innerHTML = waterInner(c);
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
@@ -816,10 +827,11 @@
     $$('[data-rg]').forEach(function (sl) { var k = sl.getAttribute('data-rg'), last = sl.value; sl.oninput = function () { if (sl.value !== last && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} last = sl.value; setRg(k, parseFloat(sl.value), sl); }; });
     $$('[data-rq]').forEach(function (b) { b.onclick = function () { setRg(b.getAttribute('data-rq'), +b.getAttribute('data-v')); }; });
     $$('[data-ck="cardio"]').forEach(function (b) { b.addEventListener('click', function () { var m = $('#cmbox'); if (m) m.hidden = b.getAttribute('data-v') !== 'yes'; }); });
-    $$('[data-ck]').forEach(function (b) { b.onclick = function () { var c = todayC(); c[b.getAttribute('data-ck')] = b.getAttribute('data-v'); $$('[data-ck="' + b.getAttribute('data-ck') + '"]').forEach(function (x) { x.classList.toggle('on', x === b); }); autoSave(); }; });
-    [['ck-note', 'note']].forEach(function (f) { var el = $('#' + f[0]); if (el) el.oninput = function () { var c = todayC(); c[f[1]] = el.value.trim(); autoSave(); }; });
+    $$('[data-ckday]').forEach(function (b) { b.onclick = function () { if (wTimer) { clearTimeout(wTimer); wTimer = null; saveCheckin(ckD(), true); } ckDay = b.getAttribute('data-ckday'); render(); window.scrollTo(0, 0); }; });
+    $$('[data-ck]').forEach(function (b) { b.onclick = function () { var c = ckC(); c[b.getAttribute('data-ck')] = b.getAttribute('data-v'); $$('[data-ck="' + b.getAttribute('data-ck') + '"]').forEach(function (x) { x.classList.toggle('on', x === b); }); autoSave(); }; });
+    [['ck-note', 'note']].forEach(function (f) { var el = $('#' + f[0]); if (el) el.oninput = function () { var c = ckC(); c[f[1]] = el.value.trim(); autoSave(); }; });
     var phEl = $('#photos'); if (phEl) G.photosUI(S, S.a.uid, phEl);
-    var sv = $('#ck-save'); if (sv) sv.onclick = function () { var t = G.today(), c = todayC(); c.note = $('#ck-note').value.trim(); saveCheckin(t).then(render); };
+    var sv = $('#ck-save'); if (sv) sv.onclick = function () { var t = ckD(), c = ckC(); c.note = $('#ck-note').value.trim(); saveCheckin(t).then(render); };
     var lo = $('#lo'); if (lo) lo.onclick = logout;
     var snd = $('#snd'); if (snd) snd.onclick = function () {
       try { localStorage.setItem('gmc_sound', soundOn() ? '0' : '1'); } catch (e) {}
