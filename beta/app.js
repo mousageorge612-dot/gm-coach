@@ -88,15 +88,31 @@
     else if (tab === 'food') html += foodView();
     else if (tab === 'prog') html += progView();
     else html += meView();
+    if (tab === 'train') planSeen('training'); else if (tab === 'food') planSeen('nutrition');
+    var pnow = expired() ? [] : planNew();
     html += '</div><nav class="tabs">' + [['today', 'اليوم'], ['train', 'تمريني'], ['food', 'أكلي'], ['prog', 'تقدّمي'], ['me', 'حسابي']].map(function (t) {
-      return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + ICONS[t[0]] + t[1] + '</button>';
+      var dot = (t[0] === 'train' && pnow.indexOf('training') >= 0) || (t[0] === 'food' && pnow.indexOf('nutrition') >= 0);
+      return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '" style="position:relative">' + ICONS[t[0]] + t[1] + (dot ? '<span style="position:absolute;top:6px;inset-inline-end:22%;width:8px;height:8px;border-radius:50%;background:var(--gold)"></span>' : '') + '</button>';
     }).join('') + '</nav>';
     $('#app').innerHTML = html;
     $$('[data-tab]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tab')); }; });
     bind();
   }
-  function go(t) { if (t !== 'prog') ckDay = null; tab = t; try { localStorage.setItem('gmb_tab', tab); } catch (e) {} render(); window.scrollTo(0, 0); }
+  function go(t) { if (t !== 'prog') ckDay = null; if (t === 'train') planSeen('training'); if (t === 'food') planSeen('nutrition'); tab = t; try { localStorage.setItem('gmb_tab', tab); } catch (e) {} render(); window.scrollTo(0, 0); }
   function firstName() { return String(D.me.name || '').split(' ')[0]; }
+  /* "your plan was updated" banner (George 2026-12-01). Remembers the last plan version the client opened, per device.
+     First load on a device only records the versions (no banner). Opening the tab marks it seen. */
+  function pvKey() { return 'gmc_pv_' + (S.a && S.a.uid); }
+  function pvGet() { try { return JSON.parse(localStorage.getItem(pvKey()) || 'null'); } catch (e) { return null; } }
+  function pvSet(o) { try { localStorage.setItem(pvKey(), JSON.stringify(o)); } catch (e) {} }
+  function planNew() {
+    var seen = pvGet(), out = [], cur = {};
+    ['training', 'nutrition'].forEach(function (k) { if (D[k]) cur[k] = D[k].version || 1; });
+    if (!seen) { pvSet(cur); return out; }
+    ['training', 'nutrition'].forEach(function (k) { if (cur[k] && seen[k] != null && cur[k] > seen[k]) out.push(k); else if (cur[k] && seen[k] == null) { seen[k] = cur[k]; pvSet(seen); } });
+    return out;
+  }
+  function planSeen(k) { var s = pvGet() || {}; if (D && D[k]) { s[k] = D[k].version || 1; pvSet(s); } }
   function daysLeft() { return D.me.end_date ? G.diffDays(G.today(), D.me.end_date) : null; }
   function expired() { var d = daysLeft(); return d !== null && d < 0; }
   function expiryPill() {
@@ -135,6 +151,14 @@
       '<div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px;flex-wrap:wrap">' +
       '<span class="pill y">🔥 ' + st + ' ' + (st === 1 ? 'يوم' : 'يوم متتالي') + '</span>' +
       '<span class="pill">' + G.WD[new Date().getDay()] + ' <span dir="ltr">' + t + '</span></span></div></div>';
+    var pn = planNew();
+    if (pn.length) {
+      var both = pn.length > 1, isFood = pn[0] === 'nutrition';
+      h += '<div class="card" style="border-color:var(--gold);background:linear-gradient(135deg,rgba(255,184,0,.14),rgba(255,184,0,.03))"><div class="row" style="align-items:flex-start"><div><b style="font-size:16px">خطتك تحدّثت ✨</b>' +
+        '<div class="muted" style="font-size:13.5px;margin-top:2px">الكوتش جورج عدّل ' + (both ? 'خطتك التدريبية والغذائية' : isFood ? 'خطتك الغذائية' : 'خطتك التدريبية') + '. شوف التعديلات قبل ما تبلّش.</div></div>' +
+        '<button class="lnk" id="pv-x" aria-label="سكّر" style="flex:0 0 auto;font-size:18px">✕</button></div>' +
+        '<div class="row" style="gap:8px;margin-top:10px">' + pn.map(function (k) { return '<button class="btn gold" data-pv="' + k + '">' + (k === 'nutrition' ? (both ? 'شوف أكلي' : 'شوف شو تغيّر') : (both ? 'شوف تمريني' : 'شوف شو تغيّر')) + '</button>'; }).join('') + '</div></div>';
+    }
     if (missedTwiceRisk()) h += '<div class="card warnc"><b>فوّتت مبارح، لا تفوّت اليوم كمان 💪</b><div class="muted" style="font-size:13px;margin-top:2px">يوم واحد غلطة، يومين بيصيروا عادة. سجّل أي شي اليوم، حتى لو بسيط.</div></div>';
 
     // workout
@@ -806,6 +830,8 @@
 
   /* ---------- events ---------- */
   function bind() {
+    $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
+    var pvx = $('#pv-x'); if (pvx) pvx.onclick = function () { planSeen('training'); planSeen('nutrition'); render(); };
     $$('[data-go]').forEach(function (b) { b.onclick = function () { if (b.hasAttribute('data-di')) { dayIdx = +b.getAttribute('data-di'); } go(b.getAttribute('data-go')); }; });
     $$('[data-day]').forEach(function (b) { b.onclick = function () { dayIdx = +b.getAttribute('data-day'); render(); }; });
     $$('[data-log]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-log'); openLog[id] = !openLog[id]; render(); var c = $('.ex[data-ex="' + id + '"]'); if (c && openLog[id]) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
