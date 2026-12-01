@@ -248,17 +248,21 @@
       var gob = $('#op-go', b); if (gob) gob.onclick = function () {
         var text = $('#op-t', b).value.trim(); keepT = text;
         if (!text && !photo) return G.toast('اكتب شو أكلت أو صوّرها');
+        /* live seconds on the button + hard 45 s limit so the client never waits forever (George 2026-12-01: "slow") */
+        var t0 = Date.now(), tick = setInterval(function () { var s = Math.round((Date.now() - t0) / 1000); gob.textContent = 'عم نحسب… ' + s + ' ث' + (s >= 12 ? ' (لحظات)' : ''); }, 1000);
         gob.disabled = true; gob.textContent = 'عم نحسب…';
         (photo ? b64(photo) : Promise.resolve(null)).then(function (img) {
-          return S.fn('coach-food', { text: text, size: size, image: img ? { media_type: photo.type || 'image/webp', data: img } : null });
+          return Promise.race([S.fn('coach-food', { text: text, size: size, image: img ? { media_type: photo.type || 'image/webp', data: img } : null }),
+            new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 45000); })]);
         }).then(function (j) {
+          clearInterval(tick);
           if (!j || j.error) throw new Error((j && j.error) || 'x');
           res = { desc: j.title || text || 'وجبة', items: j.items || [], min: Math.round(j.kcal_min), max: Math.round(j.kcal_max), p: j.protein, c: j.carbs, f: j.fat, note: j.note, src: photo ? 'ai-photo' : 'ai-text' };
           draw();
         }).catch(function (e) {
-          gob.disabled = false; gob.textContent = 'احسب التقدير';
+          clearInterval(tick); gob.disabled = false; gob.textContent = 'جرّب مرة تانية';
           var m = String((e && e.message) || '');
-          G.toast(/not_configured/.test(m) ? 'الحساب بالذكاء الاصطناعي لسا مو مفعّل. اختار من القائمة هلق.' : /limit/.test(m) ? 'وصلت للحد اليومي للتقديرات، اختار من القائمة' : /not_food/.test(m) ? 'ما بيّن أكل بالصورة، جرّب تكتب شو أكلت' : 'ما زبط الحساب، تأكد من الإنترنت أو اختار من القائمة');
+          G.toast(/not_configured/.test(m) ? 'الحساب بالذكاء الاصطناعي لسا مو مفعّل. اختار من القائمة هلق.' : /limit/.test(m) ? 'وصلت للحد اليومي للتقديرات، اختار من القائمة' : /not_food/.test(m) ? 'ما بيّن أكل بالصورة، جرّب تكتب شو أكلت' : /busy|timeout/.test(m) ? 'خدمة الحساب مضغوطة هلق. جرّب كمان شوي، أو اكتب الأكلة بكلمتين بدل الصورة (أسرع)، أو اختار من القائمة.' : 'ما زبط الحساب، تأكد من الإنترنت أو اختار من القائمة');
         });
       };
       var oq = $('#op-q', b); if (oq) { $('#op-list', b).innerHTML = listHtml(''); oq.oninput = function () { $('#op-list').innerHTML = listHtml(oq.value); bindList(); }; bindList(); }
