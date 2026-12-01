@@ -674,7 +674,7 @@
       '<div class="card">';
     CHK.forEach(function (q) {
       if (RG[q[0]]) { h += rgBox(q[0], c); return; }
-      h += '<div style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px">' + q[1] + '</div><div class="chips" style="margin:0;flex-wrap:wrap">' +
+      h += '<div style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px">' + (past && q[0] === 'train' ? 'تمرّنت هاليوم؟' : q[1]) + '</div><div class="chips" style="margin:0;flex-wrap:wrap">' +
         q[2].map(function (o) { return '<button class="chip' + (String(c[q[0]]) === o[0] ? ' on' : '') + '" data-ck="' + q[0] + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
       if (q[0] === 'cardio') h += '<div id="cmbox"' + (c.cardio === 'yes' ? '' : ' hidden') + '>' + rgBox('cardio_min', c) + '</div>';
     });
