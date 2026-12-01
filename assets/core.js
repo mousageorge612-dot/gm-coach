@@ -88,7 +88,11 @@
         var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        c.toBlob(function (b) { b ? res(b) : rej(new Error('encode')); }, 'image/webp', 0.84);
+        /* iPhone Safari can't encode webp and silently returns a huge PNG (1-2.5 MB): fall back to JPEG (~0.2 MB) */
+        c.toBlob(function (b) {
+          if (b && b.type === 'image/webp') return res(b);
+          c.toBlob(function (j) { j ? res(j) : b ? res(b) : rej(new Error('encode')); }, 'image/jpeg', 0.82);
+        }, 'image/webp', 0.84);
       };
       img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('image')); };
       img.src = url;
