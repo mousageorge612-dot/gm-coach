@@ -320,9 +320,11 @@
       (r[2] || []).forEach(function (x) { (ck[x.client_id] = ck[x.client_id] || {})[x.day] = x.data || {}; });
       var rows = (r[0] || []).filter(function (c) { return (!c.start_date || c.start_date <= day) && (!c.end_date || c.end_date >= day); }).map(function (c) {
         var P = pr[c.user_id], cks = ck[c.user_id] || {}, i = P ? gIdx(P, cks, day) : -1;
-        if (c.pt_days && c.pt_days.length ? c.pt_days.indexOf(wd) < 0 : i < 0) return null;
+        var yd = cks[G.addDays(day, -1)] || {}, movedIn = yd.postpone != null && i >= 0 && i === +yd.postpone && !(cks[day] || {}).useOrig;
+        if (!movedIn && (c.pt_days && c.pt_days.length ? c.pt_days.indexOf(wd) < 0 : i < 0)) return null;
         var x = cks[day] || {}, d = gDays(P)[i];
-        return { c: c, t: c.pt_time || '', w: d ? (d.title || 'اليوم ' + (i + 1)) : '', st: x.gym ? 'تمرّن ✓' : x.postpone != null ? 'أجّل بالتطبيق' : x.train === 'yes' ? 'سجّل تمرين ✓' : '' };
+        return { c: c, i: i, pp: x.postpone != null, done: !!(x.gym || x.train === 'yes'), t: c.pt_time || '', w: d ? (d.title || 'اليوم ' + (i + 1)) + (movedIn ? ' (مأجّل من مبارح)' : '') : '',
+          st: x.gym ? 'تمرّن ✓' : x.postpone != null ? 'تأجّل لبكرا ⏭' : x.train === 'yes' ? 'سجّل تمرين ✓' : '' };
       }).filter(Boolean).sort(function (a, b) { return (a.t || '99').localeCompare(b.t || '99'); });
       var slots = [], by = {};
       rows.forEach(function (x) { var k = x.t || '-'; if (!by[k]) { by[k] = []; slots.push(k); } by[k].push(x); });
@@ -331,11 +333,24 @@
         (slots.length ? '<div style="display:grid;gap:8px;margin-top:10px">' + slots.map(function (k) {
           var xs = by[k], ids = xs.map(function (x) { return x.c.user_id; }).join(',');
           return '<div class="row" style="align-items:center;gap:10px;padding:8px 10px;border:1px solid #2a2a2a;border-radius:12px"><span class="pill y" style="flex:0 0 auto;min-width:74px;text-align:center">' + (k === '-' ? 'بدون وقت' : t12(k)) + '</span>' +
-            '<div style="flex:1;min-width:0">' + xs.map(function (x) { return '<div><a href="#client/' + x.c.user_id + '" style="color:inherit;text-decoration:none"><b>' + esc(x.c.name.split(' ')[0]) + '</b></a> <span class="muted" style="font-size:12.5px">' + esc(x.w) + '</span>' + (x.st ? ' <span class="tg pd">' + x.st + '</span>' : '') + '</div>'; }).join('') + '</div>' +
+            '<div style="flex:1;min-width:0">' + xs.map(function (x) { return '<div><a href="#client/' + x.c.user_id + '" style="color:inherit;text-decoration:none"><b>' + esc(x.c.name.split(' ')[0]) + '</b></a> <span class="muted" style="font-size:12.5px">' + esc(x.w) + '</span>' + (x.st ? ' <span class="tg pd">' + x.st + '</span>' : '') +
+              (!PTD && x.i >= 0 && !x.done ? ' <button class="lnk" style="font-size:12.5px" data-pp="' + x.c.user_id + '" data-pi="' + (x.pp ? -1 : x.i) + '" data-pn="' + esc(x.c.name.split(' ')[0]) + '">' + (x.pp ? '↩ إلغاء التأجيل' : '⏭ أجّل لبكرا') + '</button>' : '') + '</div>'; }).join('') + '</div>' +
             (PTD ? '' : '<a class="btn sm gold" style="flex:0 0 auto;text-decoration:none" href="#gym/' + ids + '">ابدأ ▶</a>') + '</div>';
         }).join('') + '</div>' : '<div class="muted" style="margin-top:8px">ما عندك برايفت ' + (PTD ? 'بكرا' : 'اليوم') + ' 😌</div>') +
         (rows.some(function (x) { return !x.t; }) ? '<div class="muted" style="font-size:12.5px;margin-top:8px">«بدون وقت»: افتح المشترك ← تعديل البيانات وحطّ وقت البرايفت.</div>' : '') + '</div>';
       $$('[data-ptd]').forEach(function (b) { b.onclick = function () { PTD = +b.getAttribute('data-ptd'); ptCard(); }; });
+      /* coach postpones a client's workout to tomorrow (George 2026-12-02): same checkin field the client app uses (checkins[today].postpone = day index) */
+      $$('[data-pp]').forEach(function (b) { b.onclick = function () {
+        var uid = b.getAttribute('data-pp'), pi = +b.getAttribute('data-pi'), nm = b.getAttribute('data-pn');
+        if (pi >= 0 && !confirm('تأجيل تمرين ' + nm + ' اليوم لبكرا؟ بيطلعله بالتطبيق إنه مأجّل.')) return;
+        b.disabled = true;
+        S.rest('coach_checkins', 'select=data&client_id=eq.' + uid + '&day=eq.' + t).then(function (r) {
+          var d = (r && r[0] && r[0].data) || {};
+          if (pi >= 0) { d.postpone = pi; delete d.useOrig; } else delete d.postpone;
+          return S.upsert('coach_checkins', { client_id: uid, day: t, data: d, updated_at: new Date().toISOString() }, 'client_id,day');
+        }).then(function () { G.toast(pi >= 0 ? 'تأجّل تمرين ' + nm + ' لبكرا ✓' : 'رجع تمرين ' + nm + ' لليوم ✓'); ptCard(); })
+          .catch(function (e) { b.disabled = false; G.toast(G.errText(e)); });
+      }; });
     }).catch(function () { var b = $('#ptday'); if (b) b.innerHTML = ''; });
   }
   function clientsPage() {
