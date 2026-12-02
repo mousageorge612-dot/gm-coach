@@ -304,6 +304,40 @@
   var CF = 'all';
   function isPriv(c) { return /^apex/.test(c.package || ''); }
   function isFree(c) { return !!c.is_free || c.package === 'free'; }
+  /* ---------- today's private sessions (George 2026-12-02: "who do I have today and at what time") ----------
+     time = coach_clients.pt_time, days = coach_clients.pt_days or, when empty, the training plan days (same logic as gym mode). */
+  var PTD = 0;
+  function t12(t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return ''; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h < 12 ? 'ص' : 'م'); }
+  function ptCard() {
+    var box = $('#ptday'); if (!box) return;
+    var t = G.today(), day = G.addDays(t, PTD), wd = G.parseD(day).getDay();
+    Promise.all([S.rest('coach_clients', 'select=user_id,name,package,start_date,end_date,pt_time,pt_days&active=eq.true&package=like.apex*'),
+      S.rest('coach_programs', 'select=client_id,data&kind=eq.training&client_id=not.is.null'),
+      S.rest('coach_checkins', 'select=client_id,day,data&day=gte.' + G.addDays(t, -1))]).then(function (r) {
+      if (!$('#ptday')) return;
+      var pr = {}, ck = {};
+      (r[1] || []).forEach(function (p) { pr[p.client_id] = p; });
+      (r[2] || []).forEach(function (x) { (ck[x.client_id] = ck[x.client_id] || {})[x.day] = x.data || {}; });
+      var rows = (r[0] || []).filter(function (c) { return (!c.start_date || c.start_date <= day) && (!c.end_date || c.end_date >= day); }).map(function (c) {
+        var P = pr[c.user_id], cks = ck[c.user_id] || {}, i = P ? gIdx(P, cks, day) : -1;
+        if (c.pt_days && c.pt_days.length ? c.pt_days.indexOf(wd) < 0 : i < 0) return null;
+        var x = cks[day] || {}, d = gDays(P)[i];
+        return { c: c, t: c.pt_time || '', w: d ? (d.title || 'اليوم ' + (i + 1)) : '', st: x.gym ? 'تمرّن ✓' : x.postpone != null ? 'أجّل بالتطبيق' : x.train === 'yes' ? 'سجّل تمرين ✓' : '' };
+      }).filter(Boolean).sort(function (a, b) { return (a.t || '99').localeCompare(b.t || '99'); });
+      var slots = [], by = {};
+      rows.forEach(function (x) { var k = x.t || '-'; if (!by[k]) { by[k] = []; slots.push(k); } by[k].push(x); });
+      $('#ptday').innerHTML = '<div class="card" style="border-color:rgba(255,184,0,.45);margin-bottom:14px"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px;flex:1">🏋️ البرايفت ' + (PTD ? 'بكرا' : 'اليوم') + ' <span class="muted" style="font-size:13px;font-weight:400">' + G.WD[wd] + ' <span dir="ltr">' + day.slice(8) + '/' + day.slice(5, 7) + '</span></span></b>' +
+        '<div class="chips" style="margin:0;padding:0"><button class="chip' + (PTD ? '' : ' on') + '" data-ptd="0">اليوم</button><button class="chip' + (PTD ? ' on' : '') + '" data-ptd="1">بكرا</button></div></div>' +
+        (slots.length ? '<div style="display:grid;gap:8px;margin-top:10px">' + slots.map(function (k) {
+          var xs = by[k], ids = xs.map(function (x) { return x.c.user_id; }).join(',');
+          return '<div class="row" style="align-items:center;gap:10px;padding:8px 10px;border:1px solid #2a2a2a;border-radius:12px"><span class="pill y" style="flex:0 0 auto;min-width:74px;text-align:center">' + (k === '-' ? 'بدون وقت' : t12(k)) + '</span>' +
+            '<div style="flex:1;min-width:0">' + xs.map(function (x) { return '<div><a href="#client/' + x.c.user_id + '" style="color:inherit;text-decoration:none"><b>' + esc(x.c.name.split(' ')[0]) + '</b></a> <span class="muted" style="font-size:12.5px">' + esc(x.w) + '</span>' + (x.st ? ' <span class="tg pd">' + x.st + '</span>' : '') + '</div>'; }).join('') + '</div>' +
+            (PTD ? '' : '<a class="btn sm gold" style="flex:0 0 auto;text-decoration:none" href="#gym/' + ids + '">ابدأ ▶</a>') + '</div>';
+        }).join('') + '</div>' : '<div class="muted" style="margin-top:8px">ما عندك برايفت ' + (PTD ? 'بكرا' : 'اليوم') + ' 😌</div>') +
+        (rows.some(function (x) { return !x.t; }) ? '<div class="muted" style="font-size:12.5px;margin-top:8px">«بدون وقت»: افتح المشترك ← تعديل البيانات وحطّ وقت البرايفت.</div>' : '') + '</div>';
+      $$('[data-ptd]').forEach(function (b) { b.onclick = function () { PTD = +b.getAttribute('data-ptd'); ptCard(); }; });
+    }).catch(function () { var b = $('#ptday'); if (b) b.innerHTML = ''; });
+  }
   function clientsPage() {
     loading('clients');
     var since = G.addDays(G.today(), -13);
@@ -325,7 +359,7 @@
           '<div class="sc ' + (adh >= 75 ? 'green' : adh >= 50 ? 'gold' : 'red') + '">' + adh + '%<small>التزام 7 أيام</small></div></a>' };
       });
       var inactive = cl.filter(function (c) { return !c.active; });
-      $('#main').innerHTML = '<div class="kpis"><div class="kpi"><b>' + act.length + '</b><span>مشترك فعّال</span></div><div class="kpi"><b>' + (act.length ? Math.round(sum / act.length) : 0) + '%</b><span>متوسط الالتزام</span></div>' +
+      $('#main').innerHTML = '<div id="ptday"></div><div class="kpis"><div class="kpi"><b>' + act.length + '</b><span>مشترك فعّال</span></div><div class="kpi"><b>' + (act.length ? Math.round(sum / act.length) : 0) + '%</b><span>متوسط الالتزام</span></div>' +
         '<div class="kpi"><b class="gold">' + soon + '</b><span>بينتهي خلال 7 أيام</span></div><div class="kpi"><b class="red">' + quiet + '</b><span>غايب يومين أو أكتر</span></div></div>' +
         '<div class="row" style="margin-bottom:12px"><button class="btn gold" id="add" style="flex:none">+ مشترك جديد</button><span></span></div>' +
         '<div class="chips" id="cfil"></div><div class="list" id="clist"></div>' +
@@ -338,7 +372,7 @@
         $('#clist').innerHTML = vis.length ? vis.map(function (x) { return x.html; }).join('') : '<div class="empty">' + (rows.length ? 'ما في مشتركين بهالتصنيف.' : 'ما في مشتركين لسا. ضيف أول مشترك.') + '</div>';
         [].forEach.call($('#cfil').querySelectorAll('button'), function (b) { b.onclick = function () { CF = b.getAttribute('data-f'); draw(); }; });
       }
-      draw();
+      draw(); ptCard();
       $('#add').onclick = function () { clientForm(null); };
     }).catch(fail);
   }
@@ -355,17 +389,23 @@
       '<label class="field"><span>الانتهاء</span><input class="input" type="date" name="end_date" value="' + esc(c.end_date || '') + '"></label></div>' +
       '<div class="grid2"><label class="field"><span>واتساب (مع رمز الدولة)</span><input class="input" name="phone" dir="ltr" inputmode="tel" placeholder="9639..." value="' + esc(c.phone || '') + '"></label>' +
       '<label class="field"><span>الهدف</span><input class="input" name="goal" value="' + esc(c.goal || '') + '"></label></div>' +
+      '<div id="ptbox"><div class="grid2"><label class="field"><span>وقت البرايفت</span><input class="input" type="time" name="pt_time" value="' + esc(c.pt_time || '') + '"></label>' +
+        '<div class="field"><span>أيام البرايفت <small class="muted">(فاضي = حسب الخطة)</small></span><div class="chips" style="flex-wrap:wrap;margin:4px 0 0">' + [6, 0, 1, 2, 3, 4, 5].map(function (k) { return '<label class="chip' + ((c.pt_days || []).indexOf(k) >= 0 ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" name="ptd" value="' + k + '" hidden' + ((c.pt_days || []).indexOf(k) >= 0 ? ' checked' : '') + '>' + G.WD[k].replace('ال', '') + '</label>'; }).join('') + '</div></div></div></div>' +
       '<label class="field"><span><input type="checkbox" name="is_free"' + (c.is_free ? ' checked' : '') + '> مشترك مجاني (ما بيدفع)</span></label>' +
       (isNew ? '' : '<label class="field"><span><input type="checkbox" name="active"' + (c.active ? ' checked' : '') + '> فعّال</span></label>') +
       '<button class="btn gold block">' + (isNew ? 'إنشاء الحساب' : 'حفظ') + '</button></form>', function (b) {
       var f = $('#cf', b); f.gender.value = c.gender || 'male'; f.package.value = c.package || 'm3';
       function autoEnd() { var d = PKG_DAYS[f.package.value]; if (d && f.start_date.value) f.end_date.value = G.addDays(f.start_date.value, d); }
-      if (isNew) { autoEnd(); f.package.onchange = autoEnd; f.start_date.onchange = autoEnd; }
+      function ptShow() { $('#ptbox', b).hidden = !/^apex/.test(f.package.value); }
+      ptShow(); f.package.addEventListener('change', ptShow);
+      [].forEach.call(f.querySelectorAll('[name=ptd]'), function (x) { x.onchange = function () { x.parentNode.classList.toggle('on', x.checked); }; });
+      if (isNew) { autoEnd(); f.package.addEventListener('change', autoEnd); f.start_date.onchange = autoEnd; }
       f.onsubmit = function (e) {
         e.preventDefault(); var btn = f.querySelector('button'); btn.disabled = true;
         var v = { name: f.name.value.trim(), gender: f.gender.value, package: f.package.value, start_date: f.start_date.value || null, end_date: f.end_date.value || null, phone: f.phone.value.replace(/\D/g, '') || null, goal: f.goal.value.trim() || null };
-        var p, fr = f.is_free.checked;
-        if (isNew) { v.action = 'create_client'; v.username = f.username.value.trim().toLowerCase(); v.password = f.password.value; p = S.fn('coach-admin', v).then(function (r) { var done = function () { creds(v, r.user_id, v.password, r.existed); }; return fr ? S.rest('coach_clients', 'user_id=eq.' + r.user_id, { method: 'PATCH', body: { is_free: true } }).then(done, done) : done(); }); }
+        if (/^apex/.test(v.package)) { var pd = [].filter.call(f.querySelectorAll('[name=ptd]'), function (x) { return x.checked; }).map(function (x) { return +x.value; }); v.pt_time = f.pt_time.value || null; v.pt_days = pd.length ? pd : null; }
+        var p, fr = f.is_free.checked, ptv = { pt_time: v.pt_time, pt_days: v.pt_days };
+        if (isNew) { delete v.pt_time; delete v.pt_days; v.action = 'create_client'; v.username = f.username.value.trim().toLowerCase(); v.password = f.password.value; p = S.fn('coach-admin', v).then(function (r) { var done = function () { creds(v, r.user_id, v.password, r.existed); }; var pb = {}; if (fr) pb.is_free = true; if (ptv.pt_time) pb.pt_time = ptv.pt_time; if (ptv.pt_days) pb.pt_days = ptv.pt_days; return Object.keys(pb).length ? S.rest('coach_clients', 'user_id=eq.' + r.user_id, { method: 'PATCH', body: pb }).then(done, done) : done(); }); }
         else { v.active = f.active.checked; v.is_free = fr; p = S.rest('coach_clients', 'user_id=eq.' + c.user_id, { method: 'PATCH', body: v }).then(function () { G.closeSheet(); route(); }); }
         p.catch(function (er) { btn.disabled = false; G.toast(G.errText(er.body && er.body.error || er)); });
       };
