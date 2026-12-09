@@ -213,21 +213,41 @@
   function num(x) { var m = String(x || '').match(/\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : 0; }
   function offList(c) { return (c && c.offplan) || []; }
   function offMid(o) { return Math.round(((+o.min || 0) + (+o.max || 0)) / 2); }
+  /* George 2026-12-09: a photo/text meal can REPLACE a plan meal (o.for = meal index): the meal counts as done, with the photo's kcal instead of the plan's. */
+  function replacedSet(c) { var r = {}; offList(c).forEach(function (o) { if (o.for != null && o.for !== '') r[o.for] = 1; }); return r; }
+  function planEaten(c, n) { var r = replacedSet(c), e = 0; ((n && n.meals) || []).forEach(function (m, i) { if (c.meals && c.meals[i] && !r[i]) e += num(m.kcal); }); return e; }
+  function recalcFood(c) {
+    var n = D.nutrition && D.nutrition.data, ms = (n && n.meals) || []; if (!ms.length) return;
+    var k = 0; for (var j = 0; j < ms.length; j++) if (c.meals && c.meals[j]) k++;
+    var sc = k / ms.length * 100, plan = num(n.kcal);
+    if (plan) { var tot = planEaten(c, n); offList(c).forEach(function (o) { tot += offMid(o); }); var over = tot / plan - 1.1; if (over > 0) sc -= over * 200; }
+    c.food = String(Math.max(0, Math.round(sc / 10) * 10));
+  }
   function kcalCard(c, compact) {
     var n = D.nutrition && D.nutrition.data, ol = offList(c);
     var plan = n ? num(n.kcal) : 0, eaten = 0;
-    if (n) (n.meals || []).forEach(function (m, i) { if (c.meals && c.meals[i]) eaten += num(m.kcal); });
+    if (n) eaten = planEaten(c, n);
     var off = 0, offMin = 0, offMax = 0; ol.forEach(function (o) { off += offMid(o); offMin += +o.min || 0; offMax += +o.max || 0; });
     var h = '<div class="card"><div class="row"><div><b>أكلت شي برّا النظام؟</b><div class="muted" style="font-size:12.5px">صوّر أو اكتب، والتطبيق بيعطيك تقدير للسعرات.</div></div><button class="btn sm gold" style="flex:0 0 auto" id="op-add">+ سجّل</button></div>';
     if (ol.length) {
       h += '<div class="offl">' + ol.map(function (o, i) {
-        return '<div class="offi"><div><b>' + esc(o.desc) + '</b><div class="muted" style="font-size:12px">' + o.min + '–' + o.max + ' سعرة' + (o.p ? ' · بروتين ' + Math.round(o.p) + 'غ' : '') + '</div></div><button class="btn sm ghost" data-opdel="' + i + '" aria-label="حذف">✕</button></div>';
+        return '<div class="offi"><div><b>' + esc(o.desc) + '</b><div class="muted" style="font-size:12px">' + (o.for != null && o.for !== '' && n && n.meals && n.meals[o.for] ? '<span class="green">بدل ' + esc(n.meals[o.for].title || ('وجبة ' + (+o.for + 1))) + ' ✓</span> · ' : '') + o.min + '–' + o.max + ' سعرة' + (o.p ? ' · بروتين ' + Math.round(o.p) + 'غ' : '') + '</div></div><button class="btn sm ghost" data-opdel="' + i + '" aria-label="حذف">✕</button></div>';
       }).join('') + '</div><div class="muted" style="font-size:13px;margin-top:6px">مجموع برّا النظام اليوم: تقريباً <b class="gold">' + offMin + '–' + offMax + '</b> سعرة</div>';
     } else if (!compact) h += '<div class="muted" style="font-size:12.5px;margin-top:6px">عادي إذا صار، المهم تكون صريح. هيك الكوتش بيعرف شو عم يصير وبيعدّل معك.</div>';
     return h + '</div>';
   }
   function offplanSheet() {
     var mode = 'ai', photo = null, size = 'mid', res = null, qty = 1;
+    var NM = (D.nutrition && D.nutrition.data && D.nutrition.data.meals) || [], C0 = todayC(), RS = replacedSet(C0), forI = '';
+    for (var q0 = 0; q0 < NM.length; q0++) if (!(C0.meals && C0.meals[q0]) && !RS[q0]) { forI = q0; break; }
+    function forChips() {
+      if (!NM.length) return '';
+      return '<div style="font-weight:700;margin:10px 0 6px">هالأكلة كانت:</div><div class="chips" style="flex-wrap:wrap">' + NM.map(function (m, i) {
+        if ((C0.meals && C0.meals[i]) || RS[i]) return '';
+        return '<button class="chip' + (forI === i ? ' on' : '') + '" data-for="' + i + '">بدل ' + esc(m.title || ('وجبة ' + (i + 1))) + '</button>';
+      }).join('') + '<button class="chip' + (forI === '' ? ' on' : '') + '" data-for="">أكلة زيادة</button></div>' +
+        '<div class="muted" style="font-size:12px;margin-bottom:8px">إذا أكلتها بدل وجبة من خطتك، بتنحسب الوجبة إنك التزمت فيها.</div>';
+    }
     function draw() {
       var h = '<div class="h2">أكلت شي برّا النظام؟</div><p class="muted" style="font-size:13px;margin:0 0 10px">عادي، المهم تكون صريح. هالرقم تقدير مش رقم دقيق.</p>' +
         '<div class="chips"><button class="chip' + (mode === 'ai' ? ' on' : '') + '" data-m="ai">📷 صوّر أو اكتب</button><button class="chip' + (mode === 'list' ? ' on' : '') + '" data-m="list">📋 اختار من القائمة</button></div>';
@@ -235,7 +255,7 @@
         h += '<div class="card"><b>' + esc(res.desc) + '</b>' + (res.items && res.items.length > 1 ? '<ul style="margin:6px 0 0;padding-inline-start:18px">' + res.items.map(function (x) { return '<li>' + esc(x.name) + (x.kcal ? ' <span class="muted">~' + Math.round(x.kcal) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
           '<div class="macros" style="margin-top:10px"><div><b>' + res.min + '–' + res.max + '</b><span>سعرة</span></div><div><b>' + Math.round(res.p || 0) + '</b><span>بروتين غ</span></div><div><b>' + Math.round(res.c || 0) + '</b><span>كارب غ</span></div><div><b>' + Math.round(res.f || 0) + '</b><span>دهون غ</span></div></div>' +
           (res.note ? '<div class="muted" style="font-size:13px;margin-top:8px">' + esc(res.note) + '</div>' : '') + '</div>' +
-          '<div class="row"><button class="btn" id="op-back">رجوع</button><button class="btn gold" id="op-save">سجّلها</button></div>';
+          forChips() + '<div class="row"><button class="btn" id="op-back">رجوع</button><button class="btn gold" id="op-save">سجّلها</button></div>';
       } else if (mode === 'ai') {
         h += '<label class="field"><span>شو أكلت؟ (اكتب، أو صوّر، أو الاتنين بيعطوا أدق نتيجة)</span><textarea class="input" id="op-t" rows="2" placeholder="مثال: سندويشة شاورما فراريج وسط وعلبة بيبسي"></textarea></label>' +
           '<div class="row" style="margin-bottom:10px"><button class="btn" id="op-ph">' + (photo ? '✓ في صورة (غيّرها)' : '📷 صوّر الوجبة') + '</button></div>' +
@@ -286,10 +306,13 @@
         });
       };
       var oq = $('#op-q', b); if (oq) { $('#op-list', b).innerHTML = listHtml(''); oq.oninput = function () { $('#op-list').innerHTML = listHtml(oq.value); bindList(); }; bindList(); }
+      $$('[data-for]', b).forEach(function (x) { x.onclick = function () { var v = x.getAttribute('data-for'); forI = v === '' ? '' : +v; draw(); }; });
       var bk = $('#op-back', b); if (bk) bk.onclick = function () { res = null; draw(); };
       var sv = $('#op-save', b); if (sv) sv.onclick = function () {
-        var c = todayC(); c.offplan = offList(c).concat([{ desc: res.desc, min: res.min, max: res.max, p: res.p || 0, c: res.c || 0, f: res.f || 0, src: res.src, at: new Date().toISOString().slice(11, 16) }]);
-        saveCheckin(G.today(), true); G.closeSheet(); G.toast('انسجلت ✓ كمّل عادي بالوجبة الجاية'); render();
+        var c = todayC(), it = { desc: res.desc, min: res.min, max: res.max, p: res.p || 0, c: res.c || 0, f: res.f || 0, src: res.src, at: new Date().toISOString().slice(11, 16) };
+        if (forI !== '') { it.for = forI; c.meals = c.meals || {}; c.meals[forI] = 'rep'; }
+        c.offplan = offList(c).concat([it]); recalcFood(c);
+        saveCheckin(G.today(), true); G.closeSheet(); G.toast(forI !== '' ? 'انسجلت بدل الوجبة ✓' : 'انسجلت ✓ كمّل عادي بالوجبة الجاية'); render();
       };
     }
     function bindList() {
@@ -649,7 +672,7 @@
   function energyCard(c) {
     var n = D.nutrition && D.nutrition.data; if (!n) return '';
     var plan = num(n.kcal); if (!plan) return '';
-    var eaten = 0, off = 0; (n.meals || []).forEach(function (m, i) { if (c.meals && c.meals[i]) eaten += num(m.kcal); });
+    var eaten = planEaten(c, n), off = 0;
     offList(c).forEach(function (o) { off += offMid(o); });
     var tot = Math.round(eaten + off); if (!tot) return '';
     var goal = goalOf(n), maint = num(n.maint) || (goal === 'cut' ? plan + 450 : goal === 'bulk' ? plan - 300 : plan);
@@ -874,12 +897,12 @@
     $$('[data-meal]').forEach(function (b) {
       b.onclick = function () {
         var t = G.today(), c = todayC(), i = b.getAttribute('data-meal'); c.meals = c.meals || {};
-        c.meals[i] = !c.meals[i]; var n = (D.nutrition.data.meals || []).length, k = 0; for (var j = 0; j < n; j++) if (c.meals[j]) k++;
-        c.food = String(n ? Math.round(k / n * 10) * 10 : 0); saveCheckin(t, true); render();
+        c.meals[i] = !c.meals[i]; if (!c.meals[i]) c.offplan = offList(c).filter(function (o) { return String(o.for) !== String(i); });
+        recalcFood(c); saveCheckin(t, true); render();
       };
     });
     var opa = $('#op-add'); if (opa) opa.onclick = offplanSheet;
-    $$('[data-opdel]').forEach(function (b) { b.onclick = function () { var c = todayC(); c.offplan = offList(c).filter(function (_, i) { return i !== +b.getAttribute('data-opdel'); }); saveCheckin(G.today(), true); render(); }; });
+    $$('[data-opdel]').forEach(function (b) { b.onclick = function () { var c = todayC(), di = +b.getAttribute('data-opdel'), o = offList(c)[di]; if (o && o.for != null && o.for !== '' && c.meals && c.meals[o.for] === 'rep') delete c.meals[o.for]; c.offplan = offList(c).filter(function (_, i) { return i !== di; }); recalcFood(c); saveCheckin(G.today(), true); render(); }; });
     var wk = $('#wk-open'); if (wk) wk.onclick = weeklySheet;
     $$('[data-hist]').forEach(function (b) { b.onclick = function () { histSheet(+b.getAttribute('data-hist')); }; });
     var ppd = $('#pp-do'); if (ppd) ppd.onclick = function () { postponeSheet(+ppd.getAttribute('data-pi')); };
