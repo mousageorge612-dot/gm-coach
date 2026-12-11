@@ -680,14 +680,21 @@
     offList(c).forEach(function (o) { off += offMid(o); });
     var tot = Math.round(eaten + off); if (!tot) return '';
     var goal = goalOf(n), maint = num(n.maint) || Math.round(plan * (goal === 'cut' ? 1.22 : goal === 'recomp' ? 1.08 : goal === 'bulk' ? 0.9 : 1) / 50) * 50;
-    var lo = Math.min(plan, maint) * 0.4, max = Math.max(plan, maint) * 1.18, hi = max; if (tot > hi) max = tot * 1.04;
+    /* v3 (George 2026-12-11): cut / maint / bulk limits per client (n.cut, n.bulk), else maint -20% / +10% */
+    var cut = num(n.cut) || Math.round(maint * 0.8 / 50) * 50, bulk = num(n.bulk) || Math.round(maint * 1.1 / 50) * 50;
+    var lo = Math.min(plan, cut) * 0.6, max = Math.max(plan, bulk) * 1.12; if (tot > max) max = tot * 1.04;
     var P = function (v) { return Math.max(0, Math.min(100, (v - lo) / (max - lo) * 100)).toFixed(1); };
     var left = plan - tot, d = tot - maint, near = Math.max(100, plan * 0.05);
     var col = goal === 'bulk' ? (tot < plan - near ? 'var(--gold)' : tot <= plan + near * 2 ? 'var(--green,#22c55e)' : '#f59e0b')
       : (tot < plan - near ? 'var(--gold)' : tot <= plan + near ? 'var(--green,#22c55e)' : tot <= maint ? '#f59e0b' : 'var(--red,#ef4444)');
-    var mk = function (v, lab, on) { return '<div style="position:absolute;top:0;bottom:0;left:' + P(v) + '%;width:2px;background:' + (on ? '#fff' : '#555') + '"></div>' +
-      '<div style="position:absolute;top:24px;left:' + P(v) + '%;transform:translateX(-50%);text-align:center;font-size:11px;line-height:1.3;white-space:nowrap;color:' + (on ? 'var(--gold)' : '#9a9a9a') + (on ? ';font-weight:900' : '') + '">' + lab + '<br><span dir="ltr">' + Math.round(v) + '</span></div>'; };
-    var marks = Math.abs(plan - maint) < 60 ? mk(plan, 'هدفك = ثبات', true) : mk(plan, 'هدفك', true) + mk(maint, 'ثبات', false);
+    var gk = goal === 'recomp' ? 'cut' : goal;
+    var mk = function (v, lab, on) { return '<div style="position:absolute;top:18px;height:20px;left:' + P(v) + '%;width:2px;background:' + (on ? 'var(--gold)' : '#666') + '"></div>' +
+      '<div style="position:absolute;top:40px;left:' + P(v) + '%;transform:translateX(-50%);text-align:center;font-size:10.5px;line-height:1.25;white-space:nowrap;color:' + (on ? 'var(--gold)' : '#9a9a9a') + (on ? ';font-weight:900' : '') + '">' + lab + '<br><span dir="ltr">' + Math.round(v) + '</span></div>'; };
+    var marks = mk(cut, 'تنشيف', gk === 'cut') + mk(maint, 'ثبات', gk === 'maint') + mk(bulk, 'تضخيم', gk === 'bulk');
+    var gv = gk === 'cut' ? cut : gk === 'bulk' ? bulk : maint;
+    var tgt = Math.abs(plan - gv) < 60 ? '' : '<div style="position:absolute;top:0;left:' + P(plan) + '%;transform:translateX(-50%);font-size:10.5px;font-weight:900;color:#fff;white-space:nowrap">▼ هدفك <span dir="ltr">' + plan + '</span></div>' +
+      '<div style="position:absolute;top:18px;height:20px;left:' + P(plan) + '%;width:2px;background:#fff"></div>';
+    var zone = tot < cut ? 'تحت حد التنشيف' : tot < maint - 50 ? 'بمنطقة التنشيف' : tot <= maint + 50 ? 'عالثبات' : tot < bulk ? 'بين الثبات والتضخيم' : 'بمنطقة التضخيم';
     var msg;
     if (left > near) msg = 'باقيلك حوالي <b>' + left + '</b> سعرة لتوصل لهدفك اليوم (' + plan + ').';
     else if (left >= -near) msg = 'إنت على هدفك اليوم ✓ كمّل هيك.';
@@ -697,10 +704,10 @@
     var st = d < -50 ? '<span style="color:var(--green,#22c55e)">عجز ~' + (-d) + '</span>' : d > 50 ? '<span style="color:#f59e0b">فائض ~' + d + '</span>' : '<span class="gold">ثبات</span>';
     return '<div class="card"><div class="row"><b>سعرات اليوم</b><span style="font-size:13px">' + st + '</span></div>' +
       '<div style="font-size:28px;font-weight:900;margin:4px 0 2px">' + tot + ' <small class="muted" style="font-size:13px;font-weight:400">من ' + plan + ' سعرة' + (off ? ' (منها ~' + Math.round(off) + ' مصوّرة أو برّا النظام)' : '') + '</small></div>' +
-      '<div style="position:relative;height:62px;direction:ltr;margin-top:6px"><div style="position:absolute;top:6px;left:0;right:0;height:12px;border-radius:99px;background:#262626;overflow:hidden">' +
+      '<div style="position:relative;height:72px;direction:ltr;margin-top:6px"><div style="position:absolute;top:22px;left:0;right:0;height:12px;border-radius:99px;background:#262626;overflow:hidden">' +
       '<i style="display:block;height:100%;width:' + P(tot) + '%;background:' + col + ';border-radius:99px;transition:width .4s"></i></div>' +
-      '<div style="position:absolute;inset:0 0 auto 0;height:24px">' + marks + '</div></div>' +
-      '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · الأرقام تقريبية' + (n.maint ? '' : '، الثبات تقدير') + '.</div></div>';
+      marks + tgt + '</div>' +
+      '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · إنت هلق ' + zone + ' · الأرقام تقريبية' + (n.maint ? '' : '، الحدود تقدير') + '.</div></div>';
   }
   function foodView() {
     var n = D.nutrition && D.nutrition.data;
