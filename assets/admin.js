@@ -580,7 +580,7 @@
       return '<label class="field"><span>' + x[1] + '</span><input class="input" data-k="' + x[0] + '" value="' + esc(D[x[0]] || '') + '"></label>';
     }).join('') + '</div>' +
       '<div class="grid2" style="margin-top:8px"><label class="field"><span>هدف الخطة (لخط السعرات عند المشترك)</span><select class="input" data-k="goal">' +
-      [['', 'تلقائي من هدف المشترك'], ['cut', 'تنشيف'], ['maint', 'ثبات'], ['bulk', 'تضخيم']].map(function (o) { return '<option value="' + o[0] + '"' + ((D.goal || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      [['', 'تلقائي من عنوان الخطة'], ['cut', 'تنشيف'], ['recomp', 'إعادة تشكيل'], ['maint', 'ثبات'], ['bulk', 'تضخيم']].map(function (o) { return '<option value="' + o[0] + '"' + ((D.goal || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>سعرات الثبات (اختياري)</span><input class="input" data-k="maint" inputmode="numeric" placeholder="تلقائي" value="' + esc(D.maint || '') + '"></label></div></div>';
     D.meals.forEach(function (m, i) {
       h += '<div class="meal-ed"><div class="row" style="margin-bottom:6px"><input class="input" style="flex:0 0 90px" dir="ltr" placeholder="9:00" data-k="meals.' + i + '.time" value="' + esc(m.time || '') + '">' +

@@ -662,11 +662,15 @@
   /* ---------- nutrition ---------- */
   /* energy line (George 2026-12-06): after each logged meal / off-plan item show kcal eaten vs cut / maintenance / bulk levels.
      nutrition data may hold goal (cut|maint|bulk) + maint (maintenance kcal); otherwise guessed from client goal text + plan kcal. */
+  /* v2 (George 2026-12-11 "الخط مو دقيق"): the client's TARGET is the plan kcal. Goal types cut | recomp | maint | bulk,
+     set per plan in the dashboard (n.goal) with maintenance kcal (n.maint). Recomp is no longer read as a hard cut. */
+  var GOALN = { cut: 'تنشيف', recomp: 'إعادة تشكيل', maint: 'ثبات', bulk: 'تضخيم' };
   function goalOf(n) {
-    if (n && /^(cut|maint|bulk)$/.test(n.goal || '')) return n.goal;
-    var g = String((D.me && D.me.goal) || '') + ' ' + String((D.nutrition && D.nutrition.title) || '');
-    if (/تنشيف|خسار|نزول|تنزيل|حرق|دهون|cut|loss/i.test(g)) return 'cut';
-    if (/تضخيم|زياد|ضخام|bulk|gain/i.test(g)) return 'bulk';
+    if (n && GOALN[n.goal]) return n.goal;
+    var g = String((D.nutrition && D.nutrition.title) || '') + ' ' + String((D.me && D.me.goal) || '');
+    if (/إعادة تشكيل|اعادة تشكيل|recomp/i.test(g)) return 'recomp';
+    if (/تضخيم|زيادة|زياده|ضخام|bulk|gain/i.test(g)) return 'bulk';
+    if (/تنشيف|خسار|نزول|تنزيل|حرق|cut|loss/i.test(g)) return 'cut';
     return 'maint';
   }
   function energyCard(c) {
@@ -675,27 +679,28 @@
     var eaten = planEaten(c, n), off = 0;
     offList(c).forEach(function (o) { off += offMid(o); });
     var tot = Math.round(eaten + off); if (!tot) return '';
-    var goal = goalOf(n), maint = num(n.maint) || (goal === 'cut' ? plan + 450 : goal === 'bulk' ? plan - 300 : plan);
-    var cutK = goal === 'cut' ? plan : maint - 450, bulkK = goal === 'bulk' ? plan : maint + 300;
-    var max = Math.max(bulkK * 1.1, tot * 1.04), lo = cutK * 0.45, P = function (v) { return Math.max(0, Math.min(100, (v - lo) / (max - lo) * 100)).toFixed(1); };
-    var col = tot <= cutK ? 'var(--green,#22c55e)' : tot <= maint ? 'var(--gold)' : tot <= bulkK ? '#f59e0b' : 'var(--red,#ef4444)';
-    if (goal === 'bulk') col = tot < maint ? '#9ca3af' : tot <= bulkK * 1.05 ? 'var(--green,#22c55e)' : '#f59e0b';
+    var goal = goalOf(n), maint = num(n.maint) || Math.round(plan * (goal === 'cut' ? 1.22 : goal === 'recomp' ? 1.08 : goal === 'bulk' ? 0.9 : 1) / 50) * 50;
+    var lo = Math.min(plan, maint) * 0.4, max = Math.max(plan, maint) * 1.18, hi = max; if (tot > hi) max = tot * 1.04;
+    var P = function (v) { return Math.max(0, Math.min(100, (v - lo) / (max - lo) * 100)).toFixed(1); };
+    var left = plan - tot, d = tot - maint, near = Math.max(100, plan * 0.05);
+    var col = goal === 'bulk' ? (tot < plan - near ? 'var(--gold)' : tot <= plan + near * 2 ? 'var(--green,#22c55e)' : '#f59e0b')
+      : (tot < plan - near ? 'var(--gold)' : tot <= plan + near ? 'var(--green,#22c55e)' : tot <= maint ? '#f59e0b' : 'var(--red,#ef4444)');
     var mk = function (v, lab, on) { return '<div style="position:absolute;top:0;bottom:0;left:' + P(v) + '%;width:2px;background:' + (on ? '#fff' : '#555') + '"></div>' +
       '<div style="position:absolute;top:24px;left:' + P(v) + '%;transform:translateX(-50%);text-align:center;font-size:11px;line-height:1.3;white-space:nowrap;color:' + (on ? 'var(--gold)' : '#9a9a9a') + (on ? ';font-weight:900' : '') + '">' + lab + '<br><span dir="ltr">' + Math.round(v) + '</span></div>'; };
-    var d = tot - maint, msg;
-    if (goal === 'cut') msg = tot <= cutK ? 'باقيلك حوالي <b>' + (cutK - tot) + '</b> سعرة لتوصل لسعرات التنشيف تبعك.' :
-      tot <= maint ? 'تجاوزت سعرات التنشيف بحوالي ' + (tot - cutK) + '، بس لسا تحت الثبات يعني في عجز. خلي باقي اليوم خفيف 💪' :
-      'صرت فوق سعرات الثبات بحوالي ' + d + '، يعني اليوم ما في عجز. عادي، بكرا ارجع عالخطة.';
-    else if (goal === 'bulk') msg = tot < maint ? 'لسا تحت الثبات بحوالي <b>' + (-d) + '</b>، يعني بعجز. كمّل وجباتك لتكبر 💪' :
-      tot < bulkK ? 'فوق الثبات، باقيلك حوالي <b>' + (bulkK - tot) + '</b> لتوصل لسعرات التضخيم.' : 'وصلت سعرات التضخيم ✓' + (tot > bulkK * 1.1 ? ' وزدت شوي، ما في داعي تاكل أكتر اليوم.' : '');
-    else msg = tot < maint - 150 ? 'باقيلك حوالي <b>' + (maint - tot) + '</b> لتوصل لسعرات الثبات.' : tot <= maint + 150 ? 'إنت عند سعرات الثبات ✓' : 'زدت عن الثبات بحوالي ' + d + '، خلي باقي اليوم خفيف.';
+    var marks = Math.abs(plan - maint) < 60 ? mk(plan, 'هدفك = ثبات', true) : mk(plan, 'هدفك', true) + mk(maint, 'ثبات', false);
+    var msg;
+    if (left > near) msg = 'باقيلك حوالي <b>' + left + '</b> سعرة لتوصل لهدفك اليوم (' + plan + ').';
+    else if (left >= -near) msg = 'إنت على هدفك اليوم ✓ كمّل هيك.';
+    else if (goal === 'bulk') msg = 'زدت عن هدفك بحوالي ' + (-left) + '، ما في داعي تاكل أكتر اليوم.';
+    else if (tot <= maint) msg = 'زدت عن هدفك بحوالي ' + (-left) + '، بس لسا تحت الثبات' + (goal === 'maint' ? '.' : '، يعني اليوم كمان فيه عجز. خلي باقي اليوم خفيف 💪');
+    else msg = 'صرت فوق الثبات بحوالي ' + d + '، يعني اليوم ما في عجز. عادي، بكرا ارجع عالخطة.';
     var st = d < -50 ? '<span style="color:var(--green,#22c55e)">عجز ~' + (-d) + '</span>' : d > 50 ? '<span style="color:#f59e0b">فائض ~' + d + '</span>' : '<span class="gold">ثبات</span>';
     return '<div class="card"><div class="row"><b>سعرات اليوم</b><span style="font-size:13px">' + st + '</span></div>' +
-      '<div style="font-size:28px;font-weight:900;margin:4px 0 2px">' + tot + ' <small class="muted" style="font-size:13px;font-weight:400">سعرة دخلت' + (off ? ' (منها ~' + Math.round(off) + ' برّا النظام)' : '') + '</small></div>' +
+      '<div style="font-size:28px;font-weight:900;margin:4px 0 2px">' + tot + ' <small class="muted" style="font-size:13px;font-weight:400">من ' + plan + ' سعرة' + (off ? ' (منها ~' + Math.round(off) + ' مصوّرة أو برّا النظام)' : '') + '</small></div>' +
       '<div style="position:relative;height:62px;direction:ltr;margin-top:6px"><div style="position:absolute;top:6px;left:0;right:0;height:12px;border-radius:99px;background:#262626;overflow:hidden">' +
       '<i style="display:block;height:100%;width:' + P(tot) + '%;background:' + col + ';border-radius:99px;transition:width .4s"></i></div>' +
-      '<div style="position:absolute;inset:0 0 auto 0;height:24px">' + mk(cutK, 'تنشيف', goal === 'cut') + mk(maint, 'ثبات', goal === 'maint') + mk(bulkK, 'تضخيم', goal === 'bulk') + '</div></div>' +
-      '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">الأرقام تقريبية، من وجبات الخطة يلي علّمتها + يلي سجّلتها برّا النظام.</div></div>';
+      '<div style="position:absolute;inset:0 0 auto 0;height:24px">' + marks + '</div></div>' +
+      '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · الأرقام تقريبية' + (n.maint ? '' : '، الثبات تقدير') + '.</div></div>';
   }
   function foodView() {
     var n = D.nutrition && D.nutrition.data;
