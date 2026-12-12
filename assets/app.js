@@ -464,7 +464,7 @@
       (restSecs(it.rest) ? '<button class="btn tm" data-rest="' + restSecs(it.rest) + '" aria-label="مؤقت الراحة">⏱</button>' : '') + '</div>' +
       (histOf(e.id).length ? '<button class="swapb" data-hist="' + e.id + '">📈 أوزانك السابقة بهالتمرين</button>' : '') +
       '<button class="swapb" data-swap="' + dayIdx + '-' + i + '">↔ الجهاز مشغول؟ بدّل التمرين لليوم</button>';
-    if (openLog[e.id]) h += setsForm(e.id, parseInt(it.sets, 10) || 3, dayLogs[e.id] || [], isTimed(it), best);
+    if (openLog[e.id]) h += setsForm(e.id, parseInt(it.sets, 10) || 3, dayLogs[e.id] || [], isTimed(it), best, restSecs(it.rest));
     return h + '</div></div>';
   }
   function N(x) { return parseFloat(String(x == null ? '' : x).replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
@@ -518,18 +518,24 @@
           '<span class="lv"><span><bdi dir="' + sd(f.top) + '">' + fmtSet(f.top) + '</bdi> ← <bdi dir="' + sd(l.top) + '">' + fmtSet(l.top) + '</bdi></span>' + (r.hs.length > 1 && d ? '<b class="' + cls + '">' + (d > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(d) * 10) / 10 + ' ' + (f.timed ? 'ث' : 'كغ') + '</b>' : '') + '</span></button>';
       }).join('') + '</div>';
   }
-  function setsForm(id, n, cur, timed, best) {
-    var last = lastLog(id), h = '<div class="sets" data-sets="' + id + '" data-timed="' + (timed ? 1 : 0) + '"><div class="set"><span></span>' + (timed ? '<span class="lbl" style="grid-column:span 2">المدة (ثانية)</span>' : '<span class="lbl">الوزن (كغ)</span><span class="lbl">العدّات</span>') + '</div>';
+  /* v24 (George 2026-12-12): same as the dashboard gym page: weight × reps per set with last time as placeholder,
+     a ✓ per set turns green, saves and starts the rest timer automatically; + جولة adds a set. */
+  function setsForm(id, n, cur, timed, best, rest) {
+    var last = lastLog(id), ls = last ? (last.sets || []).filter(Boolean) : [];
+    var h = '<div class="sets" data-sets="' + id + '" data-timed="' + (timed ? 1 : 0) + '" data-rest="' + (rest || 0) + '">';
     n = Math.max(n, cur.length);
-    for (var s = 0; s < n; s++) {
-      var v = cur[s] || {};
-      if (timed) { h += '<div class="set"><span class="lbl">' + (s + 1) + '</span><input class="input" style="grid-column:span 2" inputmode="numeric" placeholder="كم ثانية ثبتت" data-t="' + s + '" value="' + esc(v.t || '') + '"></div>'; continue; }
-      h += '<div class="set"><span class="lbl">' + (s + 1) + '</span><input class="input" inputmode="decimal" data-w="' + s + '" value="' + esc(v.w || '') + '"><input class="input" inputmode="numeric" data-r="' + s + '" value="' + esc(v.r || '') + '"></div>';
-    }
-    h += '</div>';
-    if (last) h += '<div class="last">آخر مرة (' + esc(last.day) + '): ' + (last.sets || []).filter(Boolean).map(fmtSet).join('  ·  ') + '</div>';
+    for (var s = 0; s < n; s++) h += setRow(s, cur[s] || {}, ls[s] || ls[ls.length - 1] || {}, timed);
+    h += '</div><button class="btn sm" data-addset="' + id + '" style="margin-top:6px">+ جولة</button>';
+    if (last) h += '<div class="last">آخر مرة (' + esc(last.day) + '): ' + ls.map(fmtSet).join('  ·  ') + '</div>';
     if (best && best.s) h += '<div class="last">🏆 أفضل رقم إلك: ' + fmtSet(best.s) + ' <span dir="ltr">(' + esc(best.day) + ')</span>. اكسره اليوم!</div>';
     return h;
+  }
+  function setRow(s, v, p, timed) {
+    var ph = function (x, d) { return x ? String(x) : d; }, ok = !!(v.w || v.r || v.t);
+    return '<div class="gs' + (ok ? ' ok' : '') + '" data-k="' + s + '"><span class="gk">' + (s + 1) + '</span>' +
+      (timed ? '<input class="input" inputmode="numeric" data-t="' + s + '" value="' + esc(v.t || '') + '" placeholder="' + esc(ph(p.t, 'ثواني')) + '"><span class="muted">ث</span>'
+        : '<input class="input" inputmode="decimal" data-w="' + s + '" value="' + esc(v.w || '') + '" placeholder="' + esc(ph(p.w, 'كغ')) + '"><span class="muted">×</span><input class="input" inputmode="numeric" data-r="' + s + '" value="' + esc(v.r || '') + '" placeholder="' + esc(ph(p.r, 'عدّات')) + '">') +
+      '<button class="gok" data-gok aria-label="خلصت الجولة">✓</button></div>';
   }
   function restSecs(r) {
     r = String(r || ''); var m;
@@ -589,6 +595,18 @@
     }
     box.hidden = false; tick(); tmr = setInterval(tick, 500);
     $('#timer-x').onclick = function () { clearInterval(tmr); cancelBeeps(); box.hidden = true; };
+  }
+  function bindSets(box) {
+    var id = box.getAttribute('data-sets');
+    $$('input', box).forEach(function (i) { i.onchange = function () { saveSets(id); }; });
+    $$('[data-gok]', box).forEach(function (b) { b.onclick = function () {
+      var row = b.closest('.gs');
+      $$('input', row).forEach(function (inp) { if (!inp.value.trim() && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; });
+      if (!$$('input', row).some(function (inp) { return inp.value.trim(); })) return G.toast('اكتب الوزن والعدّات أول');
+      row.classList.add('ok'); saveSets(id);
+      var r = +box.getAttribute('data-rest'); if (r) startTimer(r);
+      var nx = row.nextElementSibling && $('input', row.nextElementSibling); if (nx) nx.focus({ preventScroll: true });
+    }; });
   }
   function saveSets(id) {
     var box = $('[data-sets="' + id + '"]'); if (!box) return;
@@ -903,7 +921,14 @@
     $$('[data-go]').forEach(function (b) { b.onclick = function () { if (b.hasAttribute('data-di')) { dayIdx = +b.getAttribute('data-di'); } go(b.getAttribute('data-go')); }; });
     $$('[data-day]').forEach(function (b) { b.onclick = function () { dayIdx = +b.getAttribute('data-day'); render(); }; });
     $$('[data-log]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-log'); openLog[id] = !openLog[id]; render(); var c = $('.ex[data-ex="' + id + '"]'); if (c && openLog[id]) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }; });
-    $$('[data-sets]').forEach(function (box) { var id = box.getAttribute('data-sets'); $$('input', box).forEach(function (i) { i.onchange = function () { saveSets(id); }; }); });
+    $$('[data-sets]').forEach(function (box) { bindSets(box); });
+    $$('[data-addset]').forEach(function (b) { b.onclick = function () {
+      var box = $('[data-sets="' + b.getAttribute('data-addset') + '"]'), k = $$('.gs', box).length, last = box.lastElementChild, ph = {};
+      if (last) $$('input', last).forEach(function (i) { ph[i.hasAttribute('data-w') ? 'w' : i.hasAttribute('data-r') ? 'r' : 't'] = i.value || i.placeholder; });
+      var num = function (x) { return /\d/.test(x || '') ? x : ''; };
+      box.insertAdjacentHTML('beforeend', setRow(k, {}, { w: num(ph.w), r: num(ph.r), t: num(ph.t) }, box.getAttribute('data-timed') === '1'));
+      bindSets(box); var ni = $('.gs:last-child input', box); if (ni) ni.focus();
+    }; });
     $$('[data-rest]').forEach(function (b) { b.onclick = function () { startTimer(+b.getAttribute('data-rest')); }; });
     $$('[data-swap]').forEach(function (b) { b.onclick = function () { swapSheet(b.getAttribute('data-swap')); }; });
     $$('[data-meal]').forEach(function (b) {
