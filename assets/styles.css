@@ -64,6 +64,10 @@ textarea.input{min-height:80px;resize:vertical}
 .ex.done .num{background:var(--green)}
 .sets{display:grid;gap:6px;margin-top:10px}
 .set{display:grid;grid-template-columns:44px 1fr 1fr;gap:6px;align-items:center}
+.gs{display:flex;align-items:center;gap:6px}.gs .input{flex:1;min-width:0;text-align:center;font-size:18px;padding:9px 6px}
+.gk{width:26px;height:26px;border-radius:50%;background:var(--surface2,#222);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.gok{flex:none;width:48px;height:44px;border-radius:12px;border:1px solid var(--line,#333);background:var(--surface2,#222);color:var(--muted,#999);font-size:20px;cursor:pointer}
+.gs.ok .gok{background:var(--green,#22c55e);border-color:var(--green,#22c55e);color:#000}.gs.ok .gk{background:var(--green,#22c55e);color:#000}
 .set .input{padding:7px 8px;text-align:center}
 .set .lbl{font-size:12px;color:var(--muted);text-align:center}
 .last{font-size:12px;color:var(--muted);margin-top:6px}
