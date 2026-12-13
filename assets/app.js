@@ -336,26 +336,26 @@
   }
   function avgW(from, to) { var s = 0, k = 0; for (var d = from; d <= to; d = G.addDays(d, 1)) { var w = parseFloat((D.checkins[d] || {}).weight); if (w) { s += w; k++; } } return k ? s / k : 0; }
   function weekStats() {
-    var t = G.today(), from = G.addDays(t, -6), tr = 0, food = [], water = 0, logs = 0, prs = 0, off = 0;
+    var t = G.today(), from = G.addDays(t, -6), tr = 0, food = [], water = 0, wl = [], logs = 0, prs = 0, off = 0, tg = waterTarget();
     var logDays = {}; D.logs.forEach(function (l) { if (l.day >= from) logDays[l.day] = 1; });
     for (var d = from; d <= t; d = G.addDays(d, 1)) {
       var c = D.checkins[d] || {};
       if (c.train === 'yes' || logDays[d]) tr++;
       if (c.food) food.push(+c.food);
-      if ((parseFloat(c.water) || 0) >= waterTarget()) water++;
+      var wv = parseFloat(c.water) || 0; if (wv > 0) wl.push(wv); if (wv >= tg * 0.9) water++; // v25: 90% of target counts
       if (logged(d)) logs++;
       prs += (c.prs || []).length; off += offList(c).length;
     }
     var w1 = avgW(from, t), w0 = avgW(G.addDays(t, -13), G.addDays(t, -7));
     return { trained: tr, planned: trainingDaysIn(from, t), food: food.length ? Math.round(food.reduce(function (a, b) { return a + b; }, 0) / food.length) : null,
-      water: water, logged: logs, prs: prs, off: off, w1: w1, w0: w0, streak: streak() };
+      water: water, wavg: wl.length ? Math.round(wl.reduce(function (a, b) { return a + b; }, 0) / wl.length * 10) / 10 : null, wdays: wl.length, wtg: tg, logged: logs, prs: prs, off: off, w1: w1, w0: w0, streak: streak() };
   }
   function weekCard(sunday) {
     var w = weekStats();
     var h = '<div class="card"><div class="row"><b>أسبوعك (آخر 7 أيام)</b>' + (sunday ? '<span class="pill y" style="flex:0 0 auto">يوم التشيك الأسبوعي</span>' : '') + '</div><div class="wk">' +
       '<div><b>' + w.trained + (w.planned ? '/' + w.planned : '') + '</b><span>تمارين</span></div>' +
       '<div><b>' + (w.food === null ? '-' : w.food + '%') + '</b><span>التزام أكل</span></div>' +
-      '<div><b>' + w.water + '/7</b><span>أيام مي كاملة</span></div>' +
+      '<div><b>' + (w.wavg === null ? '-' : w.wavg + ' ل') + '</b><span>معدل المي من ' + w.wtg + ' ل</span></div>' +
       '<div><b>' + (w.w1 && w.w0 ? fmtDiff(w.w1 - w.w0).replace(' كغ', '') : '-') + '</b><span>تغيّر المتوسط كغ</span></div></div>' +
       (w.prs ? '<div class="muted" style="font-size:13px;margin-top:8px">🏆 ' + w.prs + ' رقم قياسي جديد هالأسبوع</div>' : '') +
       '<button class="btn block' + (sunday ? ' gold' : '') + '" style="margin-top:10px" id="wk-open">التشيك الأسبوعي (دقيقة وحدة)</button></div>';
@@ -387,7 +387,7 @@
         wq.at = t; saveCheckin(t, true);
         var L = function (q) { var o = q[2].filter(function (x) { return x[0] === wq[q[0]]; })[0]; return o ? q[1] + ': ' + o[1] : ''; };
         var w2 = weekStats();
-        var msg = ['📋 التشيك الأسبوعي — ' + D.me.name, 'التمارين: ' + w2.trained + (w2.planned ? ' من ' + w2.planned : ''), w2.food !== null ? 'التزام الأكل: ' + w2.food + '%' : '', 'أيام المي الكاملة: ' + w2.water + '/7',
+        var msg = ['📋 التشيك الأسبوعي — ' + D.me.name, 'التمارين: ' + w2.trained + (w2.planned ? ' من ' + w2.planned : ''), w2.food !== null ? 'التزام الأكل: ' + w2.food + '%' : '', (w2.wavg === null ? 'المي: ما انسجلت هالأسبوع' : 'المي: معدل ' + w2.wavg + ' لتر باليوم من هدف ' + w2.wtg + ' (سجّلت ' + w2.wdays + ' أيام، وصلت الهدف ' + w2.water + ' منهن)'),
           w2.w1 ? 'متوسط الوزن: ' + (Math.round(w2.w1 * 10) / 10) + ' كغ' + (w2.w0 ? ' (' + fmtDiff(w2.w1 - w2.w0) + ')' : '') : '', c.waist ? 'الخصر: ' + c.waist + ' سم' : '',
           w2.off ? 'أكل برّا النظام: ' + w2.off + ' مرة' : '', w2.prs ? 'أرقام قياسية: ' + w2.prs : ''].concat(WQ.map(L))
           .concat([wq.win ? 'أحسن شي: ' + wq.win : '', wq.hard ? 'أصعب شي: ' + wq.hard : '', wq.q ? 'سؤال: ' + wq.q : '']).filter(Boolean).join('\n');
