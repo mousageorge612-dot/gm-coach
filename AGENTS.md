@@ -107,7 +107,7 @@
 - `muscle` بالعربي: صدر، ظهر، أكتاف، باي، تراي، أرجل، خلفية ومؤخرة، سمانة، بطن، سواعد، ترابيس، رقبة، إطالة ومرونة، كارديو.
 - `pattern` = مجموعة البدائل (نفس الحركة، مثلاً `press_flat`، `squat`، `pulldown`). البديل بالتطبيق بيطلع من نفس `pattern`.
 - الصور: `https://coach.georgemousa.com/assets/ex/m-<slug>.webp` (رجال) و `f-<slug>.webp` (سيدات)، أو مسار تخزين بـ bucket `coach-media`.
-- دوّر عالتمرين بالاسم: `select id,name_ar,name_en,muscle,equipment,pattern from coach_exercises where name_en ilike '%leg press%' or name_ar ilike '%...%';`
+- دوّر عالتمرين بالاسم: `node tools/gm.mjs get "coach_exercises?select=id,name_ar,name_en,muscle,equipment,pattern,image_male,image_female&name_en=ilike.*leg%20press*"`
 
 ### جداول تانية (قراءة بس إلا إذا جورج طلب)
 - `coach_checkins` (client_id, day, data): التسجيل اليومي (وجبات، تمرين، مي، نوم، وزن أسبوعي...).
@@ -159,7 +159,7 @@
 | 2 | nutrition | 2300 سعرة، شب، تنشيف + عضل |
 | 30 | nutrition | 2300 سعرة، تنشيف + عضل |
 
-خطط المشتركين الحاليين كمان مرجع ممتاز (مثلاً خطة Pro Split 5 أو Upper/Lower/Push/Pull/Legs). دوّر: `select id,title,client_id from coach_programs where kind='training' order by id desc;`
+خطط المشتركين الحاليين كمان مرجع ممتاز (مثلاً خطة Pro Split 5 أو Upper/Lower/Push/Pull/Legs). دوّر: `node tools/gm.mjs get "coach_programs?select=id,title,client_id&kind=eq.training&order=id.desc"`
 
 ### قواعد التدريب
 - **ليغ كيرل دايماً منبطح** (Lying Leg Curl)، أبداً مو جالس.
@@ -194,32 +194,23 @@
 - **اسم المستخدم:** اسم المشترك الأول بالإنجليزي **بالتهجئة الصحيحة**، حروف صغيرة (روبير -> `robert`، جرجس -> `jirjis`). إذا الاسم مأخوذ: الاسم + الكنية (`yazantoma`).
 - **كلمة السر:** اسم المستخدم + 4 أرقام عشوائية (مثلاً `robert4821`). سهلة، بلا حروف عشوائية.
 - الإيميل الداخلي: `<username>@clients.georgemousa.com` (المشترك ما بيشوفه، بيدخل باسم المستخدم).
-- **الطريقة الأسهل والأأمن:** جورج بيعمل الحساب من اللوحة: المشتركين -> مشترك جديد (بتنادي دالة `coach-admin` action `create_client`). بعدها اختار «نسخ من قالب» أو عدّل الخطة.
-- **إذا عندك وصول SQL (Supabase MCP) وجورج موافق:** فيك تعمل الحساب بـ SQL بنفس الطريقة اللي انعملت فيها الحسابات قبل:
-```sql
--- 1) user (غيّر USERNAME و PASSWORD)
-with u as (
-  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-    confirmation_token, recovery_token, email_change, email_change_token_new)
-  values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
-    'USERNAME@clients.georgemousa.com', extensions.crypt('PASSWORD', extensions.gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}', '{"username":"USERNAME"}', now(), now(), '', '', '', '')
-  returning id, email)
-insert into auth.identities (id, user_id, provider, provider_id, identity_data, created_at, updated_at, last_sign_in_at)
-select gen_random_uuid(), id, 'email', id::text,
-  jsonb_build_object('sub', id::text, 'email', email, 'email_verified', true), now(), now(), now()
-from u returning user_id;
--- 2) coach_clients بنفس user_id
-insert into coach_clients (user_id, username, name, gender, package, start_date, end_date, goal, phone, active, is_free)
-values ('<user_id>', 'USERNAME', 'الاسم الكامل', 'male', 'm1', '2026-12-15', '2027-01-15', 'الهدف', '09xxxxxxxx', true, false);
+- **من Codex:** استعمل `tools/gm.mjs` (القسم 9). بيفوت بحساب Codex الخاص وبيشتغل متل اللوحة بالضبط:
+```bash
+# 1) تأكد إن اسم المستخدم مو مأخوذ
+node tools/gm.mjs get "coach_clients?select=user_id,username&username=eq.robert"
+# 2) اعمل الحساب + صف coach_clients (دالة coach-admin)
+node tools/gm.mjs create-client client.json
+#    client.json: {"username":"robert","password":"robert4821","name":"روبير سنكري","gender":"male",
+#                  "package":"m1","start_date":"2026-12-15","end_date":"2027-01-15","goal":"...","phone":"09..."}
+# 3) للمجاني أو البرايفت (is_free / pt_time / pt_days)
+node tools/gm.mjs patch "coach_clients?user_id=eq.<user_id>" extra.json
+# 4) الخطتين: {"client_id":"<user_id>","kind":"training","title":"...","data":{...}}
+node tools/gm.mjs post coach_programs training.json
+node tools/gm.mjs post coach_programs nutrition.json
 ```
-  تأكد أولاً إن اسم المستخدم مو موجود (`select 1 from auth.users where email = 'USERNAME@clients.georgemousa.com'`). **لا تعدّل حسابات موجودة.** لإعادة تعيين كلمة سر: جورج من اللوحة.
-- إضافة الخطط:
-```sql
-insert into coach_programs (client_id, kind, title, data) values ('<user_id>', 'training', 'العنوان', '<json>'::jsonb);
-insert into coach_programs (client_id, kind, title, data) values ('<user_id>', 'nutrition', 'العنوان', '<json>'::jsonb);
-```
+- **لا تعدّل حسابات موجودة.** إذا `create-client` رجّع `existed: true` يعني الاسم كان مستعمل بتطبيق GM Progress القديم، وقول لجورج.
+- لإعادة تعيين كلمة سر: جورج من اللوحة.
+- جورج كمان بيقدر يعمل الحساب لحاله من اللوحة: المشتركين ← مشترك جديد، وبعدها «نسخ من قالب».
 
 ## 7. رسالة الترحيب (بعد ما جورج يقلك نوع الجهاز)
 بصوت جورج، مفرد، شامي، بلا "فريق" وبلا "مش". فيها:
@@ -248,3 +239,17 @@ insert into coach_programs (client_id, kind, title, data) values ('<user_id>', '
 - فحص سريع: `node -e "new Function(require('fs').readFileSync('assets/app.js','utf8'))"`.
 - الدوال (Edge Functions) مو بالريبو، بتنعدّل بـ Supabase بس، وبموافقة جورج.
 - كل شي بفرع + PR بوصف واضح بالعربي.
+
+## 9. الوصول لقاعدة البيانات من Codex (`tools/gm.mjs`)
+- عند Codex حساب خاص فيه: `codex-agent@clients.georgemousa.com`، بنفس صلاحيات لوحة التحكم (جداول `coach_*` بس). ما بيوصل لإعدادات Supabase ولا لمشاريع تانية.
+- كلمة السر **مو بالريبو**. جورج حاططها بإعدادات بيئة Codex كـ Secret اسمه `GM_CODEX_PASSWORD`، وسكربت الإعداد بيكتبها بـ `~/.gm_codex_pw`.
+- لازم بيئة Codex يكون فيها وصول للإنترنت للدومين `lwnjdcwlxbanjbkmbvoc.supabase.co`، مع كل الـ methods (GET, POST, PATCH).
+- الأوامر:
+  - `whoami`: فحص الدخول.
+  - `get <path>`: قراءة (صيغة PostgREST: `table?select=...&col=eq.value`).
+  - `post <table> <file.json>`: إضافة.
+  - `patch "<table>?id=eq.N" <file.json>`: تعديل (لازم فلتر).
+  - `create-client <file.json>`: حساب مشترك جديد.
+- **ما في حذف بالسكربت عن قصد.** إذا لازم شي ينحذف، جورج بيحذفه من اللوحة.
+- قبل أي `post` أو `patch` على خطة مشترك: لازم تكون موافقة جورج موجودة بالمحادثة (القاعدة 1).
+- بعد `patch` على خطة، إذا التعديل تصحيح داخلي وما بدك يوصل إشعار للمشترك: `patch` تاني بـ `{"notified_version": <version الجديد>}`.
