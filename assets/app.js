@@ -701,7 +701,8 @@
     /* v3 (George 2026-12-11): cut / maint / bulk limits per client (n.cut, n.bulk), else maint -20% / +10% */
     var cut = num(n.cut) || Math.round(maint * 0.8 / 50) * 50, bulk = num(n.bulk) || Math.round(maint * 1.1 / 50) * 50;
     var lo = Math.min(plan, cut) * 0.6, max = Math.max(plan, bulk) * 1.12; if (tot > max) max = tot * 1.04;
-    var P = function (v) { return Math.max(0, Math.min(100, (v - lo) / (max - lo) * 100)).toFixed(1); };
+    /* 2026-12-15 (Farrouh: line didn't move): first 20% of the bar = 0..lo so it moves from the first meal; rest = lo..max */
+    var P = function (v) { var r = v <= lo ? v / lo * 20 : 20 + (v - lo) / (max - lo) * 80; return Math.max(0, Math.min(100, r)).toFixed(1); };
     var left = plan - tot, d = tot - maint, near = Math.max(100, plan * 0.05);
     var col = goal === 'bulk' ? (tot < plan - near ? 'var(--gold)' : tot <= plan + near * 2 ? 'var(--green,#22c55e)' : '#f59e0b')
       : (tot < plan - near ? 'var(--gold)' : tot <= plan + near ? 'var(--green,#22c55e)' : tot <= maint ? '#f59e0b' : 'var(--red,#ef4444)');
