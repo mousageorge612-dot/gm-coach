@@ -710,12 +710,32 @@
     var d = new Date(Date.parse(ts) + 3 * 3600e3), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + ' · ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
   }
-  var NK = { morning: 'تذكير تمرين', photos: 'صور التقدّم', night: 'تذكير التقرير', test: 'تجربة', coach_daily: 'ملخّص اليوم', coach_weekly: 'ملخّص الأسبوع' };
+  var NK = { morning: 'تذكير تمرين', photos: 'صور التقدّم', night: 'تذكير التقرير', test: 'تجربة', coach_daily: 'ملخّص اليوم', coach_weekly: 'ملخّص الأسبوع', fix_notice: 'حل مشكلة', plan_update: 'تحديث الخطة' };
   var NST = { sent: ['وصل ✓', 'green'], failed: ['فشل', 'red'], expired: ['الجهاز لغى الاشتراك', 'red'], no_device: ['ما مفعّل إشعارات', 'muted'] };
   function nKind(r) { return r.kind === 'morning' && /صور/.test(r.title || '') ? 'photos' : r.kind; }
   function inboxPage(tab) {
     loading('inbox');
-    var tabs = '<div class="chips">' + [['me', 'إشعاراتي'], ['clients', 'المرسلة للمشتركين'], ['devices', 'مين مفعّل']].map(function (t) { return '<a class="chip' + (t[0] === tab ? ' on' : '') + '" href="#inbox/' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</div>';
+    var tabs = '<div class="chips">' + [['me', 'إشعاراتي'], ['clients', 'المرسلة للمشتركين'], ['devices', 'مين مفعّل'], ['fix', '📣 تم حل مشكلة']].map(function (t) { return '<a class="chip' + (t[0] === tab ? ' on' : '') + '" href="#inbox/' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</div>';
+    if (tab === 'fix') {
+      /* 2026-12-15 (George): announce a fixed app problem to ALL active clients (coach-push kind fix_notice) */
+      $('#main').innerHTML = tabs + '<p class="muted" style="margin-top:0">بيوصل إشعار لكل المشتركين الفعّالين بعنوان «✅ تم حل مشكلة بالتطبيق»، وبآخره «سكّر التطبيق وافتحه ليوصلك التحديث».</p>' +
+        '<div class="card"><label class="muted">شو كانت المشكلة؟</label><input id="fx-p" class="input" maxlength="200" placeholder="مثلاً: خط السعرات بصفحة اليوم ما كان يتحرك بأول اليوم">' +
+        '<label class="muted" style="display:block;margin-top:10px">شو تغيّر؟ (اختياري)</label><input id="fx-f" class="input" maxlength="300" placeholder="مثلاً: هلق بيتحرك من أول وجبة بتسجلها">' +
+        '<div id="fx-prev" class="cl" style="display:block;margin-top:12px"></div><button class="btn gold" id="fx-send" style="margin-top:12px;width:100%">📣 ابعت لكل المشتركين</button></div>';
+      var prev = function () { var p = $('#fx-p').value.trim(), f = $('#fx-f').value.trim(); $('#fx-prev').innerHTML = '<div class="nm">✅ تم حل مشكلة بالتطبيق</div><div class="sub" style="white-space:pre-line;margin-top:4px">' + esc((p || '...') + (f ? '\n' + f : '') + '\nسكّر التطبيق وافتحه ليوصلك التحديث.') + '</div>'; };
+      $('#fx-p').oninput = prev; $('#fx-f').oninput = prev; prev();
+      $('#fx-send').onclick = function () {
+        var p = $('#fx-p').value.trim(), f = $('#fx-f').value.trim(), b = this;
+        if (!p) return G.toast('اكتب شو كانت المشكلة');
+        if (!confirm('أكيد بدك تبعت هالإشعار لكل المشتركين؟')) return;
+        b.disabled = true; b.textContent = 'عم يبعت...';
+        S.api('/functions/v1/coach-push', { method: 'POST', body: { kind: 'fix_notice', problem: p, fix: f } }).then(function (r) {
+          G.toast('انبعت ✓ ' + (r && r.clientMsgs != null ? r.clientMsgs + ' مشترك · وصل لـ ' + r.sent + ' جهاز' : ''));
+          location.hash = '#inbox/clients';
+        }).catch(function () { b.disabled = false; b.textContent = '📣 ابعت لكل المشتركين'; G.toast('ما زبط الإرسال، جرّب كمان مرة'); });
+      };
+      return;
+    }
     if (tab === 'me') return S.rest('coach_inbox', 'select=*&order=created_at.desc&limit=100').then(function (r) {
       r = r || [];
       $('#main').innerHTML = tabs + '<p class="muted" style="margin-top:0">كل الملخّصات يلي بتوصلك: ملخّص كل ليلة 11، الأسبوعي الأحد 10 الصبح، وتنبيهات التجديد. للمدفوعين بس.</p><div class="list">' +
@@ -744,7 +764,7 @@
       var all = r[2] || [], fc = '', fk = '';
       $('#main').innerHTML = tabs + '<div class="row" style="margin-bottom:10px;gap:8px"><select id="fc" class="input" style="flex:1"><option value="">كل المشتركين</option>' +
         cl.map(function (c) { return '<option value="' + c.user_id + '">' + esc(c.name) + '</option>'; }).join('') + '</select><select id="fk" class="input" style="flex:1"><option value="">كل الأنواع</option>' +
-        ['morning', 'photos', 'night', 'test'].map(function (k) { return '<option value="' + k + '">' + NK[k] + '</option>'; }).join('') + '</select></div><div id="sstat" class="muted" style="margin-bottom:8px"></div><div class="list" id="slist"></div>';
+        ['morning', 'photos', 'night', 'fix_notice', 'test'].map(function (k) { return '<option value="' + k + '">' + NK[k] + '</option>'; }).join('') + '</select></div><div id="sstat" class="muted" style="margin-bottom:8px"></div><div class="list" id="slist"></div>';
       function draw() {
         var v = all.filter(function (x) { return (!fc || x.client_id === fc) && (!fk || nKind(x) === fk); });
         var ok = v.filter(function (x) { return x.status === 'sent'; }).length;
