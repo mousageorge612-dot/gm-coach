@@ -453,7 +453,14 @@
   /* cx.alts = [{type, min, speed, incline, level, note}]: shown when the main machine is busy (George 2026-12-16, APEX: treadmill first, bike / elliptical if busy) */
   var cxAlt = {};
   function cardioCard(d) {
-    var x0 = d.cx || {}, alts = x0.type && x0.alts || [], ai = cxAlt[dayIdx], x = alts[ai] ? Object.assign({ alts: [] }, alts[ai]) : x0, text = d.cardio || '', type = x.type || cxType(text);
+    var x0 = d.cx || {}, alts = x0.type && x0.alts || [], ai = cxAlt[dayIdx], wk = '';
+    /* cx.steps = [{min,speed,incline,level}] every cx.every days (default 14) from cx.from (default package start): weekly progression */
+    if (x0.type && (x0.steps || []).length) {
+      var ev = +x0.every || 14, from = x0.from || D.me.start_date || G.today(), si = Math.max(0, Math.min(x0.steps.length - 1, Math.floor(G.diffDays(from, G.today()) / ev)));
+      x0 = Object.assign({}, x0, x0.steps[si]); var w1 = si * ev / 7 + 1, w2 = (si + 1) * ev / 7;
+      wk = 'أسبوع ' + (w1 === w2 ? w1 : w1 + ' و ' + w2) + (si === x0.steps.length - 1 ? ' وبعده' : '');
+    }
+    var x = alts[ai] ? Object.assign({ alts: [], min: x0.min }, alts[ai]) : x0, text = d.cardio || '', type = x.type || cxType(text);
     if (!type && !text) return '';
     if (type === 'none') return '<div class="card cxc none"><div class="cxh"><span class="cxi">😌</span><div><b>' + CXN.none + '</b>' + (text ? '<div class="muted" style="font-size:13px">' + esc(text) + '</div>' : '') + '</div></div></div>';
     var g = x.type ? x : cxGuess(text), st = [];
@@ -462,7 +469,7 @@
     if (g.incline) st.push(['📐', String(g.incline).replace('%', '') + '%', 'ميول']);
     if (g.level) st.push(['🎚', g.level, 'مستوى المقاومة']);
     return '<div class="card cxc"><div class="cxh">' + (CXI[type] ? '<svg class="cxi" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + CXI[type] + '</svg>' : '<span class="cxi">🏃</span>') +
-      '<div><div class="en" style="font-size:11px">CARDIO · ' + (alts[ai] ? 'بديل عن ' + esc(CXN[x0.type] || '') : 'بعد الحديد') + '</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b></div></div>' +
+      '<div><div class="en" style="font-size:11px">CARDIO · ' + (alts[ai] ? 'بديل عن ' + esc(CXN[x0.type] || '') : 'بعد الحديد') + '</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b>' + (wk && !alts[ai] ? ' <span class="pill" style="font-size:11px">' + wk + '</span>' : '') + '</div></div>' +
       (st.length ? '<div class="cxs">' + st.map(function (s) { return '<div><b>' + esc(s[1]) + '</b><span>' + s[2] + '</span></div>'; }).join('') + '</div>' : '') +
       (x.type && x.note ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(x.note) + '</div>' : text ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(text) + '</div>' : '') +
       (alts.length ? '<div class="cxalt">' + (alts[ai] ? '<button class="chip" data-cxalt="">↩ رجوع لل' + esc(CXN[x0.type] || 'أساسي') + '</button>' :
