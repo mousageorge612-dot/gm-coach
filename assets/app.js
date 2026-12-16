@@ -259,9 +259,9 @@
           forChips() + '<div class="row"><button class="btn" id="op-back">رجوع</button><button class="btn gold" id="op-save">سجّلها</button></div>';
       } else if (mode === 'ai') {
         h += '<label class="field"><span>شو أكلت؟ (اكتب، أو صوّر، أو الاتنين بيعطوا أدق نتيجة)</span><textarea class="input" id="op-t" rows="2" placeholder="مثال: سندويشة شاورما فراريج وسط وعلبة بيبسي"></textarea></label>' +
-          '<div class="row" style="margin-bottom:10px"><button class="btn" id="op-ph">' + (photo ? '✓ في صورة (غيّرها)' : '📷 صوّر الوجبة') + '</button></div>' +
+          '<div class="row" style="margin-bottom:10px"><button class="btn" id="op-ph">' + (photo ? '📷 صوّر من جديد' : '📷 صوّر الوجبة') + '</button><button class="btn" id="op-gal">🖼️ ' + (photo ? 'غيّر الصورة' : 'من الصور') + '</button></div>' +
           (photo ? '<img id="op-prev" style="max-height:180px;border-radius:12px;margin:0 auto 10px">' : '') +
-          '<input type="file" accept="image/*" capture="environment" id="op-file" hidden>' +
+          '<input type="file" accept="image/*" capture="environment" id="op-file" hidden><input type="file" accept="image/*" id="op-gfile" hidden>' +
           '<div style="font-weight:700;margin-bottom:6px">الكمية</div><div class="chips">' + [['small', 'صغيرة'], ['mid', 'عادية'], ['big', 'كبيرة']].map(function (x) { return '<button class="chip' + (size === x[0] ? ' on' : '') + '" data-sz="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
           '<button class="btn gold block" id="op-go">احسب التقدير</button>';
       } else {
@@ -285,7 +285,10 @@
       var pv = $('#op-prev', b); if (pv && photo) pv.src = URL.createObjectURL(photo);
       var fi = $('#op-file', b), ph = $('#op-ph', b);
       if (ph) ph.onclick = function () { keepT = $('#op-t', b).value; fi.value = ''; fi.click(); };
-      if (fi) fi.onchange = function () { var f = fi.files && fi.files[0]; if (!f) return; G.shrink(f, 1024).then(function (bl) { photo = bl; draw(); }).catch(function () { G.toast('ما قدرنا نقرا الصورة'); }); };
+      /* George 2026-12-16: also pick an existing photo from the gallery (no capture attribute) */
+      var gi = $('#op-gfile', b), gb = $('#op-gal', b);
+      if (gb) gb.onclick = function () { keepT = $('#op-t', b).value; gi.value = ''; gi.click(); };
+      [fi, gi].forEach(function (inp) { if (inp) inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; G.shrink(f, 1024).then(function (bl) { photo = bl; draw(); }).catch(function () { G.toast('ما قدرنا نقرا الصورة'); }); }; });
       var gob = $('#op-go', b); if (gob) gob.onclick = function () {
         var text = $('#op-t', b).value.trim(); keepT = text;
         if (!text && !photo) return G.toast('اكتب شو أكلت أو صوّرها');
