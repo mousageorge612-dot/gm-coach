@@ -47,6 +47,7 @@
     var page = h[0] || 'clients';
     if (page === 'client' && h[1]) return clientPage(h[1], h[2] || 'training');
     if (page === 'ex') return exPage();
+    if (page === 'dishes') return dishPage();
     if (page === 'tpl' && h[1]) return tplEdit(+h[1]);
     if (page === 'tpl') return tplPage();
     if (page === 'inbox') return inboxPage(h[1] || 'me');
@@ -62,7 +63,7 @@
     $('#app').innerHTML = '<div class="wrap wide"><div class="top"><div class="brand"><img src="../assets/img/logo.png" alt="GM"><div><b>لوحة التحكم</b><small>GM COACH</small></div></div>' +
       '<div style="display:flex;gap:6px">' + (NATIVE ? '<button class="btn sm' + (nativeOn() ? ' gold' : ' ghost') + '" id="ntf-n">🔔 ' + (nativeOn() ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : 'Notification' in window && 'PushManager' in window ? '<button class="btn sm' + (Notification.permission === 'granted' ? ' gold' : ' ghost') + '" id="ntf" title="الإشعارات">🔔 ' + (Notification.permission === 'granted' ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : '<button class="btn sm ghost" id="ntf-x">🔔 الإشعارات</button>') +
       '<button class="btn sm ghost" id="lo">خروج</button></div></div><nav class="nav">' +
-      [['clients', 'المشتركين'], ['gym', '🏋️ الجيم'], ['ex', 'مكتبة التمارين'], ['tpl', 'القوالب'], ['inbox', 'الإشعارات <span class="nbadge" id="nbadge"></span>']].map(function (n) { return '<a href="#' + n[0] + '" class="' + (active === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
+      [['clients', 'المشتركين'], ['gym', '🏋️ الجيم'], ['ex', 'مكتبة التمارين'], ['dishes', '🍽️ مكتبة الأكلات'], ['tpl', 'القوالب'], ['inbox', 'الإشعارات <span class="nbadge" id="nbadge"></span>']].map(function (n) { return '<a href="#' + n[0] + '" class="' + (active === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
       '</nav><div id="main">' + body + '</div></div>';
     $('#lo').onclick = function () { S.clear(); if (NATIVE && NATIVE.logout) try { NATIVE.logout(); } catch (e) {} renderLogin(); };
     var nn = $('#ntf-n'); if (nn) nn.onclick = function () {
@@ -520,9 +521,13 @@
         inp.oninput = function () {
           var path = inp.getAttribute('data-k').split('.'), o = path[0] === 'title' ? P : P.data, last = path.pop();
           if (path[0] === 'title') { P.title = inp.value; dirty = true; return; }
-          path.forEach(function (k) { o = o[k]; }); o[last] = inp.value; dirty = true;
+          path.forEach(function (k) { if (o[k] == null) o[k] = {}; o = o[k]; }); o[last] = inp.value; dirty = true;
         };
       });
+      $$('select.cxt', host).forEach(function (sel) { sel.onchange = function () {
+        var day = P.data.days[+sel.getAttribute('data-d')], cx = day.cx || (day.cx = {});
+        if (sel.value && !cx.note && day.cardio) cx.note = day.cardio; /* keep the old text as the note */
+        cx.type = sel.value; if (!sel.value) delete day.cx; dirty = true; draw(); }; });
       $$('[data-act]', host).forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-act'), b); }; });
       $('#sv').onclick = save;
       var hb = $('#hist'); if (hb) hb.onclick = function () { history(P, function (data) { P.data = data; dirty = true; draw(); }); };
@@ -551,6 +556,18 @@
     draw();
   }
   function swap(a, i, j) { var t = a[i]; a[i] = a[j]; a[j] = t; }
+  /* cardio after weights (George 2026-12-16): machine type + minutes / speed / incline / level; the client sees an icon + how-to */
+  var CXT = [['', 'نوع الكارديو: حسب النص'], ['treadmill', 'تريدميل'], ['bike', 'بسكليت ثابت'], ['elliptical', 'أوروبيك (إليبتيكال)'], ['stairs', 'جهاز الدرج'], ['walk', 'مشي بالخارج'], ['rope', 'نط الحبل'], ['none', 'بدون كارديو']];
+  function cardioEd(day, d) {
+    var x = day.cx || {}, t = x.type || '', k = 'days.' + d + '.cx.';
+    var f = function (n, ph, show) { return show ? '<label><span class="muted" style="font-size:11px">' + ph + '</span><input class="input" dir="ltr" data-k="' + k + n + '" value="' + esc(x[n] || '') + '"></label>' : ''; };
+    return '<div class="cxed" style="margin-top:10px;padding:10px;border:1px dashed #3a3a3a;border-radius:12px"><b class="gold" style="font-size:13px">🏃 كارديو بعد الحديد</b>' +
+      '<select class="input cxt" style="margin-top:6px" data-k="' + k + 'type" data-d="' + d + '">' + CXT.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === t ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      (t && t !== 'none' ? '<div class="f4" style="margin-top:6px">' + f('min', 'دقائق', 1) + f('speed', 'سرعة كم/س', t === 'treadmill') + f('incline', 'ميول %', t === 'treadmill') + f('level', 'مستوى المقاومة', t === 'bike' || t === 'elliptical' || t === 'stairs') + '</div>' : '') +
+      (t ? '<textarea class="input" rows="2" style="margin-top:6px" placeholder="ملاحظة (إحماء، تدرّج بالأسابيع…)" data-k="' + k + 'note">' + esc(x.note || '') + '</textarea>'
+        : '<input class="input" style="margin-top:6px" placeholder="كارديو (مثلاً: مشي مايل على التريدميل 15 دقيقة)" data-k="days.' + d + '.cardio" value="' + esc(day.cardio || '') + '">' +
+          '<div class="muted" style="font-size:11.5px;margin-top:4px">اختار نوع الجهاز فوق لتكتب الدقائق والسرعة والميول بخانات واضحة. بدون نوع، التطبيق بيتعرّف عالجهاز من النص.</div>') + '</div>';
+  }
   function trainingHtml(D, gender) {
     D.days = D.days || [];
     var h = '';
@@ -568,7 +585,7 @@
           '<div class="ctl"><button data-act="it-up" data-d="' + d + '" data-i="' + i + '">↑</button><button data-act="it-down" data-d="' + d + '" data-i="' + i + '">↓</button><button data-act="it-del" data-d="' + d + '" data-i="' + i + '" class="red">✕</button></div></div>';
       });
       h += '<button class="btn sm gold" data-act="add-ex" data-d="' + d + '">+ تمرين</button>' +
-        '<div class="grid2" style="margin-top:8px"><input class="input" placeholder="كارديو (مثلاً: مشي سريع 20 دقيقة)" data-k="days.' + d + '.cardio" value="' + esc(day.cardio || '') + '"><input class="input" placeholder="ملاحظة لليوم" data-k="days.' + d + '.notes" value="' + esc(day.notes || '') + '"></div></div>';
+        cardioEd(day, d) + '<input class="input" style="margin-top:6px" placeholder="ملاحظة لليوم" data-k="days.' + d + '.notes" value="' + esc(day.notes || '') + '"></div>';
     });
     h += '<button class="btn block" data-act="add-day">+ يوم تمرين</button>' +
       '<label class="field" style="margin-top:12px"><span>ملاحظات عامة للخطة</span><textarea class="input" data-k="notes">' + esc(D.notes || '') + '</textarea></label>';
@@ -698,6 +715,71 @@
       var xd = $('#xd', b); if (xd) xd.onclick = function () {
         if (!confirm('حذف «' + e.name_ar + '» من المكتبة؟ رح ينشال من كل الخطط اللي فيها.')) return;
         S.rest('coach_exercises', 'id=eq.' + e.id, { method: 'DELETE' }).then(function () { EX = EX.filter(function (y) { return y.id !== e.id; }); G.closeSheet(); if (done) done(); });
+      };
+    });
+  }
+
+  /* ---------- meal library (George 2026-12-16): dish photo + how to prepare + optional video, matched to plan meal lines by keywords ---------- */
+  var DISHES = null;
+  function dishPage() {
+    loading('dishes');
+    S.rest('coach_dishes', 'select=*&order=sort,id').then(function (r) {
+      DISHES = r || [];
+      var noImg = DISHES.filter(function (d) { return !d.image; }).length;
+      $('#main').innerHTML = '<div class="row wrapx" style="margin-bottom:12px"><button class="btn gold" style="flex:none" id="nw">+ أكلة جديدة</button><input class="input" id="q" placeholder="ابحث">' +
+        '<select class="input" id="ms" style="flex:0 0 170px"><option value="">الكل (' + DISHES.length + ')</option><option value="img">ناقص صورة (' + noImg + ')</option></select></div>' +
+        '<p class="muted" style="font-size:12.5px;margin-top:0">كل أكلة إلها صورة وطريقة تحضير وفيديو (اختياري). التطبيق بيدوّر على «كلمات التعرّف» بسطور الوجبة، وإذا لقاها بيحط صورة صغيرة تحت الوجبة، والمشترك بيكبس عليها ليشوف الصورة كبيرة وطريقة التحضير.</p><div class="exl" id="exl"></div>';
+      function list() {
+        var q = $('#q').value.trim(), miss = $('#ms').value;
+        var r = DISHES.filter(function (d) { return (!miss || !d.image) && (!q || (d.name_ar + ' ' + (d.keywords || '') + ' ' + d.slug).indexOf(q) >= 0); });
+        $('#exl').innerHTML = r.length ? r.map(function (d) {
+          return '<div class="exc" data-id="' + d.id + '"><div class="pp" style="grid-template-columns:1fr"><div>' + (d.image ? '<img loading="lazy" src="' + esc(G.media(d.image)) + '">' : 'بدون صورة') + '</div></div>' +
+            '<div class="b"><b>' + esc(d.name_ar) + '</b><small dir="ltr">' + esc(d.slug) + '</small><div class="flags"><span class="pill ' + (d.image ? 'g' : 'r') + '">صورة</span><span class="pill ' + (d.recipe ? 'g' : 'r') + '">تحضير</span><span class="pill' + (d.video ? ' g' : '') + '">فيديو</span></div></div></div>';
+        }).join('') : '<div class="empty">ما في أكلات بهالفلتر.</div>';
+        $$('.exc').forEach(function (x) { x.onclick = function () { dishForm(DISHES.find(function (d) { return d.id === +x.getAttribute('data-id'); }), list); }; });
+      }
+      $('#q').oninput = list; $('#ms').onchange = list; list();
+      $('#nw').onclick = function () { dishForm({}, list); };
+    }).catch(fail);
+  }
+  function dishForm(d, done) {
+    var isNew = !d.id;
+    G.sheet('<div class="h2">' + (isNew ? 'أكلة جديدة' : 'تعديل الأكلة') + '</div><form id="df">' +
+      '<div class="grid2"><label class="field"><span>الاسم</span><input class="input" name="name_ar" required value="' + esc(d.name_ar || '') + '"></label>' +
+      '<label class="field"><span>رمز بالإنكليزي (اسم ملف الصورة)</span><input class="input" name="slug" dir="ltr" required placeholder="chicken-rice" value="' + esc(d.slug || '') + '"></label></div>' +
+      '<div class="upl" style="grid-template-columns:1fr"><div class="box"><b>الصورة</b><div class="pv" id="pv-d">' + (d.image ? '<img src="' + esc(G.media(d.image)) + '">' : 'بدون صورة') + '</div>' +
+      '<label class="btn sm block">رفع صورة من الجهاز<input type="file" accept="image/*" id="dup" hidden></label></div></div>' +
+      '<label class="field" style="margin-top:10px"><span>كلمات التعرّف (بينهن | ، مثلاً: كفتة|كباب)</span><input class="input" name="keywords" value="' + esc(d.keywords || '') + '"></label>' +
+      '<label class="field"><span>طريقة التحضير</span><textarea class="input" name="recipe" rows="6">' + esc(d.recipe || '') + '</textarea></label>' +
+      '<label class="field"><span>رابط فيديو التحضير (اختياري)</span><input class="input" name="video" dir="ltr" placeholder="https://youtube.com/..." value="' + esc(d.video || '') + '"></label>' +
+      '<label class="field"><span>الترتيب</span><input class="input" name="sort" type="number" dir="ltr" value="' + esc(d.sort == null ? '' : d.sort) + '"></label>' +
+      '<div class="row"><button class="btn gold">حفظ</button>' + (isNew ? '' : '<button type="button" class="btn danger" style="flex:none" id="dd">حذف</button>') + '</div></form>', function (b) {
+      var f = $('#df', b), pending = null;
+      $('#dup', b).onchange = function () {
+        var file = this.files[0]; if (!file) return;
+        $('#pv-d', b).innerHTML = '<div class="spinner" style="margin:0"></div>';
+        G.shrink(file, 1000).then(function (blob) { pending = blob; $('#pv-d', b).innerHTML = '<img src="' + URL.createObjectURL(blob) + '">'; })
+          .catch(function () { $('#pv-d', b).textContent = 'ما قدرت إقرا الصورة'; });
+      };
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var kw = f.keywords.value.trim();
+        if (kw) try { new RegExp(kw); } catch (er) { return G.toast('كلمات التعرّف فيها رمز غلط'); }
+        var btn = f.querySelector('button.gold'); btn.disabled = true; btn.textContent = 'عم يحفظ…';
+        var row = { name_ar: f.name_ar.value.trim(), slug: f.slug.value.trim().toLowerCase(), keywords: kw || null, recipe: f.recipe.value.trim() || null, video: f.video.value.trim() || null,
+          sort: f.sort.value === '' ? 0 : +f.sort.value, updated_at: new Date().toISOString() };
+        var first = isNew ? S.rest('coach_dishes', '', { method: 'POST', body: row, headers: { Prefer: 'return=representation' } }).then(function (r) { return r[0]; }) : Promise.resolve(d);
+        first.then(function (saved) {
+          var up = pending ? S.upload('dishes/' + saved.id + '-' + Date.now() + '.webp', pending).then(function (path) { row.image = path; }) : Promise.resolve();
+          return up.then(function () { return S.rest('coach_dishes', 'id=eq.' + saved.id, { method: 'PATCH', body: row, headers: { Prefer: 'return=representation' } }); });
+        }).then(function (r) {
+          var x = r[0], k = DISHES.findIndex(function (y) { return y.id === x.id; }); if (k >= 0) DISHES[k] = x; else DISHES.push(x);
+          G.closeSheet(); G.toast('انحفظ ✓ وبيبيّن عند كل المشتركين'); if (done) done();
+        }).catch(function (er) { btn.disabled = false; btn.textContent = 'حفظ'; G.toast(G.errText(er)); });
+      };
+      var dd = $('#dd', b); if (dd) dd.onclick = function () {
+        if (!confirm('حذف «' + d.name_ar + '» من مكتبة الأكلات؟')) return;
+        S.rest('coach_dishes', 'id=eq.' + d.id, { method: 'DELETE' }).then(function () { DISHES = DISHES.filter(function (y) { return y.id !== d.id; }); G.closeSheet(); if (done) done(); });
       };
     });
   }

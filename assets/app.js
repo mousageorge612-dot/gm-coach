@@ -31,11 +31,12 @@
       S.rest('coach_clients', 'select=*&user_id=eq.' + uid),
       S.rest('coach_programs', 'select=kind,title,data,version,updated_at&client_id=eq.' + uid),
       S.rest('coach_checkins', 'select=day,data&client_id=eq.' + uid + '&day=gte.' + since + '&order=day.desc'),
-      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600')
+      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600'),
+      S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; })
     ]).then(function (r) {
       var me = r[0] && r[0][0];
       if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق لسا. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
-      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [] };
+      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [] }; dishRx = null;
       (r[1] || []).forEach(function (p) { n[p.kind] = p; });
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
       // keep today's unsaved local edits (autosave may still be pending)
@@ -192,7 +193,7 @@
       if (nx >= 0) {
         var m = n.meals[nx];
         h += '<div class="meal"><div class="muted" style="font-size:12.5px;margin-bottom:4px">وجبتك الجاية (' + (nx + 1) + ' من ' + n.meals.length + ')</div><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (nx + 1))) + '</span></div>' +
-          '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + '</div>';
+          '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + dishStrip(m, true) + '</div>';
       } else h += '<div class="card"><b class="green">أكلت كل وجبات اليوم ✓</b></div>';
     }
     h += energyCard(c) + kcalCard(c, true);
@@ -427,6 +428,55 @@
     if (sw && D.ex[sw]) return D.ex[sw];
     return D.ex[it.ex] || { name_ar: it.name || 'تمرين', id: it.ex };
   }
+  /* ---------- cardio card (George 2026-12-16): machine icon + type + minutes / speed / incline / level ---------- */
+  var CXI = {
+    treadmill: '<path d="M6 50h38l10-7"/><circle cx="11" cy="54" r="3"/><circle cx="41" cy="54" r="3"/><path d="M47 43 41 15"/><path d="M33 11h13l2 6H37z"/><path d="M42 23H29"/>',
+    bike: '<path d="M14 54h34"/><path d="M22 54l7-20h13l-5 20"/><circle cx="35" cy="42" r="5"/><path d="M27 29h-9"/><path d="M42 34l6-18"/><path d="M44 16h9"/>',
+    elliptical: '<path d="M8 54h46"/><ellipse cx="22" cy="47" rx="11" ry="5"/><path d="M48 54 43 14"/><path d="M43 14 31 36M43 14l9 16"/><path d="M37 10h10"/>',
+    stairs: '<path d="M8 54h12V44h12V34h12V24h12"/><path d="M50 24V10"/>',
+    walk: '<circle cx="35" cy="10" r="5"/><path d="M33 18l-4 16 8 8 2 14M29 34l-8 20M31 22l-10 8M35 22l10 6"/>',
+    rope: '<circle cx="32" cy="10" r="5"/><path d="M32 16v18l-6 16M32 34l6 16M32 22l-10 8M32 22l10 8"/><path d="M22 30c-16 12-10 28 10 28s26-16 10-28"/>'
+  };
+  var CXN = { treadmill: 'تريدميل', bike: 'بسكليت ثابت', elliptical: 'أوروبيك (إليبتيكال)', stairs: 'جهاز الدرج', walk: 'مشي', rope: 'نط الحبل', none: 'بدون كارديو' };
+  var CXR = [['none', /بدون كارديو|لا كارديو/], ['treadmill', /مشي[^\n،.]{0,30}(تريدميل|مائل|مايل|منحدر|ميل)|تريدميل|treadmill/i], ['elliptical', /إليبتيكال|اليبتيكال|أوروبيك|اوروبيك|elliptical/i],
+    ['bike', /بسكليت|دراجة|عجلة ثابتة|bike/i], ['stairs', /جهاز الدرج|درج|ستيربر|stair/i], ['rope', /نط الحبل|حبل/], ['walk', /مشي/]];
+  function cxType(t) {
+    var best = '', bi = 1e9, bl = 0; t = String(t || '');
+    CXR.forEach(function (r) { var m = r[1].exec(t); if (m && (m.index < bi || (m.index === bi && m[0].length > bl))) { best = r[0]; bi = m.index; bl = m[0].length; } });
+    return best;
+  }
+  function cxGuess(t) {
+    t = String(t || ''); if (/\n/.test(t)) return {}; // weekly progressions stay as written text
+    var n = '(\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?)', g = function (re) { var m = new RegExp(re).exec(t); return m ? m[1].replace(/\s/g, '') : ''; };
+    return { min: g(n + '\\s*(?:دقيقة|دقايق|دقائق|د(?![\\u0600-\\u06FF]))'), speed: g('سرعة\\s*' + n), incline: g('(?:^|[\\s(،ب])(?:ميلان|ميول|ميل)(?![\\u0600-\\u06FF])\\s*[(:]?\\s*(?:%\\s*)?' + n) };
+  }
+  /* cx.alts = [{type, min, speed, incline, level, note}]: shown when the main machine is busy (George 2026-12-16, APEX: treadmill first, bike / elliptical if busy) */
+  var cxAlt = {};
+  function cardioCard(d) {
+    var x0 = d.cx || {}, alts = x0.type && x0.alts || [], ai = cxAlt[dayIdx], x = alts[ai] ? Object.assign({ alts: [] }, alts[ai]) : x0, text = d.cardio || '', type = x.type || cxType(text);
+    if (!type && !text) return '';
+    if (type === 'none') return '<div class="card cxc none"><div class="cxh"><span class="cxi">😌</span><div><b>' + CXN.none + '</b>' + (text ? '<div class="muted" style="font-size:13px">' + esc(text) + '</div>' : '') + '</div></div></div>';
+    var g = x.type ? x : cxGuess(text), st = [];
+    if (g.min) st.push(['⏱', g.min, 'دقيقة']);
+    if (g.speed) st.push(['⚡', g.speed, 'كم/س سرعة']);
+    if (g.incline) st.push(['📐', String(g.incline).replace('%', '') + '%', 'ميول']);
+    if (g.level) st.push(['🎚', g.level, 'مستوى المقاومة']);
+    return '<div class="card cxc"><div class="cxh">' + (CXI[type] ? '<svg class="cxi" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + CXI[type] + '</svg>' : '<span class="cxi">🏃</span>') +
+      '<div><div class="en" style="font-size:11px">CARDIO · ' + (alts[ai] ? 'بديل عن ' + esc(CXN[x0.type] || '') : 'بعد الحديد') + '</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b></div></div>' +
+      (st.length ? '<div class="cxs">' + st.map(function (s) { return '<div><b>' + esc(s[1]) + '</b><span>' + s[2] + '</span></div>'; }).join('') + '</div>' : '') +
+      (x.type && x.note ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(x.note) + '</div>' : text ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(text) + '</div>' : '') +
+      (alts.length ? '<div class="cxalt">' + (alts[ai] ? '<button class="chip" data-cxalt="">↩ رجوع لل' + esc(CXN[x0.type] || 'أساسي') + '</button>' :
+        '<span class="muted" style="font-size:12.5px">' + esc(CXN[x0.type] || 'الجهاز') + ' مشغول؟</span>' + alts.map(function (a, j) { return '<button class="chip" data-cxalt="' + j + '">' + esc(CXN[a.type] || a.type) + '</button>'; }).join('')) + '</div>' : '') +
+      (CXHOW[type] ? '<details class="cxhow"><summary>كيف بشغّل ' + (type === 'walk' || type === 'rope' ? 'هالكارديو' : 'الجهاز') + '؟</summary><div>' + esc(CXHOW[type]) + '</div></details>' : '') + '</div>';
+  }
+  var CXHOW = {
+    treadmill: '1- اوقف على الأطراف (مو عالحزام) واكبس Start.\n2- ارفع السرعة بزر Speed + للرقم المكتوب فوق.\n3- ارفع الميول بزر Incline + للرقم المكتوب فوق.\n4- امشي بنص الحزام وظهرك مستقيم، ولا تمسك المقابض.\n5- آخر دقيقتين نزّل السرعة والميول شوي، وبعدين Stop.\nلازم تقدر تحكي وإنت ماشي. إذا لهثت كتير، نزّل الميول أول.',
+    bike: '1- ظبّط الكرسي: لما الدواسة تحت، ركبتك بتكون مثنية شوي.\n2- إذا في شاشة اكبس Start. بسكليت السبينينغ ما إله شاشة، بس ابدأ دوّر.\n3- ارفع المقاومة لحتى تحس بشد خفيف برجليك (من الشاشة Level، أو بالمقبض اللي تحت المقود بالسبينينغ).\n4- دوّر بإيقاع ثابت وإنت قاعد، ولازم تقدر تحكي.\n5- آخر دقيقتين نزّل المقاومة.',
+    elliptical: '1- اطلع عالدواسات وامسك المقابض اللي بتتحرك.\n2- ابدأ دوّر لقدّام لحتى تشتغل الشاشة.\n3- ارفع المقاومة (Level) لمستوى بتقدر فيه تحكي.\n4- ظهرك مستقيم، ورجليك كاملة عالدواسة.\n5- آخر دقيقتين نزّل المقاومة.',
+    stairs: '1- اكبس Start واختار المستوى.\n2- اطلع بكامل رجلك على الدرجة.\n3- لا تتكي على المقابض، بس امسكها خفيف للتوازن.\n4- آخر دقيقتين نزّل المستوى.',
+    walk: 'امشي بسرعة بتقدر فيها تحكي بس ما تغني. ظهرك مستقيم وإيديك بتتحرك معك.',
+    rope: 'نط على أطراف رجليك نطات زغيرة، وإيديك جنبك وبيدوروا الحبل من الرسغ. ارتاح 30 ثانية كل دقيقة إذا لزم.'
+  };
   function trainView() {
     var ds = days();
     if (!ds.length) return '<div class="empty">خطتك التدريبية رح تنزل هون قريباً.</div>';
@@ -441,7 +491,7 @@
       (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px">' + esc(d.notes) + '</div>' : '') + '</div>';
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
-    if (d.cardio) h += '<div class="card"><b class="gold">كارديو</b><div>' + esc(d.cardio) + '</div></div>';
+    h += cardioCard(d);
     if (D.training.data.notes) h += '<div class="card"><b class="gold">ملاحظات الكوتش</b><div style="white-space:pre-line">' + esc(D.training.data.notes) + '</div></div>';
     return h;
   }
@@ -740,10 +790,43 @@
       var on = !!done[i];
       h += '<div class="meal' + (on ? ' done' : '') + '"><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (i + 1))) + '</span>' + (m.kcal ? '<span class="muted" style="font-size:12.5px">' + esc(m.kcal) + ' سعرة</span>' : '') + '</div>' +
         '<button class="check' + (on ? ' on' : '') + '" data-meal="' + i + '" aria-label="أكلتها">' + (on ? '✓' : '') + '</button></div>' +
-        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + '</div>';
+        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + dishStrip(m) + '</div>';
     });
     if (n.rules) h += '<div class="card"><b class="gold">قواعد مهمة</b><div style="white-space:pre-line;margin-top:4px">' + esc(n.rules) + '</div></div>';
     return h;
+  }
+  /* ---------- meal library (George 2026-12-16): photo thumbnails per meal, tap = big photo + how to prepare ---------- */
+  var dishRx = null;
+  function dishList() {
+    if (dishRx) return dishRx;
+    dishRx = ((D && D.dishes) || []).map(function (d) { var rx = null; try { rx = d.keywords ? new RegExp(d.keywords) : null; } catch (e) {} return { d: d, rx: rx }; }).filter(function (x) { return x.rx; });
+    return dishRx;
+  }
+  /* the dish named EARLIEST in a line wins (a line is "تونة مع خبز"), ties go to the longest match */
+  function dishOf(line) {
+    var best = null, bi = 1e9, bl = 0;
+    dishList().forEach(function (x) { var m = x.rx.exec(line); if (m && (m.index < bi || (m.index === bi && m[0].length > bl))) { best = x.d; bi = m.index; bl = m[0].length; } });
+    return best;
+  }
+  function mealDishes(m, mainOnly) {
+    var out = [], seen = {};
+    var ls = String(m.items || '').split('\n'); if (!mainOnly) ls = ls.concat(String(m.alts || '').split(/\n|،|\s+أو\s+/));
+    ls.forEach(function (l) { l = l.trim(); if (!l) return; var d = dishOf(l); if (d && (d.image || d.recipe) && !seen[d.slug]) { seen[d.slug] = 1; out.push(d); } });
+    return out;
+  }
+  function dishStrip(m, compact) {
+    var ds = mealDishes(m, compact); if (!ds.length) return '';
+    if (compact) ds = ds.slice(0, 3);
+    return '<div class="dstrip">' + ds.map(function (d) {
+      return '<button class="dth" data-dish="' + esc(d.slug) + '">' + (d.image ? '<img loading="lazy" src="' + esc(G.media(d.image)) + '" alt="">' : '<i>🍽️</i>') + '<span>' + esc(d.name_ar) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function dishSheet(slug) {
+    var d = ((D && D.dishes) || []).find(function (x) { return x.slug === slug; }); if (!d) return;
+    G.sheet((d.image ? '<img class="dbig" src="' + esc(G.media(d.image)) + '" alt="">' : '') + '<div class="h2" style="margin-top:8px">' + esc(d.name_ar) + '</div>' +
+      (d.recipe ? '<b class="gold">طريقة التحضير</b><div style="white-space:pre-line;margin:4px 0 10px;line-height:1.75">' + esc(d.recipe) + '</div>' : '') +
+      (d.video ? '<a class="btn gold block" href="' + esc(d.video) + '" target="_blank" rel="noopener">▶ فيديو طريقة التحضير</a>' : '') +
+      '<p class="muted" style="font-size:12.5px;margin:10px 0 0">الصورة للتوضيح، والكمية حسب خطتك.</p>', function () {});
   }
   function lines(t) { var a = String(t || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); return a.length ? '<ul>' + a.map(function (s) { return '<li>' + esc(s.replace(/^[-•]\s*/, '')) + '</li>'; }).join('') + '</ul>' : ''; }
 
@@ -917,6 +1000,8 @@
 
   /* ---------- events ---------- */
   function bind() {
+    $$('[data-cxalt]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cxalt'); if (v === '') delete cxAlt[dayIdx]; else cxAlt[dayIdx] = +v; render(); var c = $('.cxc'); if (c) c.scrollIntoView({ block: 'center' }); }; });
+    $$('[data-dish]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); dishSheet(b.getAttribute('data-dish')); }; });
     $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
     var pvx = $('#pv-x'); if (pvx) pvx.onclick = function () { planSeen('training'); planSeen('nutrition'); render(); };
     $$('[data-go]').forEach(function (b) { b.onclick = function () { if (b.hasAttribute('data-di')) { dayIdx = +b.getAttribute('data-di'); } go(b.getAttribute('data-go')); }; });

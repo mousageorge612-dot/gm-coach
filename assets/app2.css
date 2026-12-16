@@ -38,3 +38,18 @@
 .wsl::-moz-range-track{height:12px;border-radius:999px;background:#2a2a2a}.wsl::-moz-range-progress{height:12px;border-radius:999px;background:#ffb800}
 .wsl::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-9px;border-radius:50%;background:#ffb800;border:4px solid #000;box-shadow:0 0 0 2px #ffb800}
 .wsl::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#ffb800;border:4px solid #000}
+/* meal library thumbnails (2026-12-16) */
+.dstrip{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}.dstrip::-webkit-scrollbar{display:none}
+.dth{flex:0 0 auto;width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.dth img,.dth i{width:64px;height:64px;border-radius:14px;object-fit:cover;border:1px solid var(--line);background:#1a1a1a;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:24px}
+.dth span{font-size:11px;line-height:1.3;text-align:center;color:var(--muted);max-width:72px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dbig{width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;display:block;background:#1a1a1a}
+/* cardio card (2026-12-16) */
+.cxc .cxh{display:flex;align-items:center;gap:12px}
+.cxc .cxi{width:66px;height:66px;flex:0 0 66px;color:var(--gold);background:#1a1a1a;border:1px solid var(--line);border-radius:14px;padding:3px;display:flex;align-items:center;justify-content:center;font-size:26px}
+.cxc.none .cxi{width:40px;height:40px;flex-basis:40px;font-size:20px}
+.cxs{display:flex;gap:8px;margin-top:10px}.cxs>div{flex:1;background:#1a1a1a;border-radius:12px;padding:8px 4px;text-align:center}
+.cxs b{display:block;font-size:20px;font-weight:900;color:var(--gold);direction:ltr}.cxs span{font-size:11px;color:var(--muted)}
+.cxhow{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.cxhow summary{cursor:pointer;font-weight:700;color:var(--gold);font-size:13.5px}
+.cxhow div{white-space:pre-line;font-size:13.5px;line-height:1.8;margin-top:6px}
+.cxalt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}.cxalt .chip{margin:0}
