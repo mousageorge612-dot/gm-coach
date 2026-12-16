@@ -31,11 +31,12 @@
       S.rest('coach_clients', 'select=*&user_id=eq.' + uid),
       S.rest('coach_programs', 'select=kind,title,data,version,updated_at&client_id=eq.' + uid),
       S.rest('coach_checkins', 'select=day,data&client_id=eq.' + uid + '&day=gte.' + since + '&order=day.desc'),
-      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600')
+      S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600'),
+      S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; })
     ]).then(function (r) {
       var me = r[0] && r[0][0];
       if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق لسا. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
-      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [] };
+      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [] }; dishRx = null;
       (r[1] || []).forEach(function (p) { n[p.kind] = p; });
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
       // keep today's unsaved local edits (autosave may still be pending)
@@ -192,7 +193,7 @@
       if (nx >= 0) {
         var m = n.meals[nx];
         h += '<div class="meal"><div class="muted" style="font-size:12.5px;margin-bottom:4px">وجبتك الجاية (' + (nx + 1) + ' من ' + n.meals.length + ')</div><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (nx + 1))) + '</span></div>' +
-          '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + '</div>';
+          '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + dishStrip(m, true) + '</div>';
       } else h += '<div class="card"><b class="green">أكلت كل وجبات اليوم ✓</b></div>';
     }
     h += energyCard(c) + kcalCard(c, true);
@@ -740,10 +741,43 @@
       var on = !!done[i];
       h += '<div class="meal' + (on ? ' done' : '') + '"><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (i + 1))) + '</span>' + (m.kcal ? '<span class="muted" style="font-size:12.5px">' + esc(m.kcal) + ' سعرة</span>' : '') + '</div>' +
         '<button class="check' + (on ? ' on' : '') + '" data-meal="' + i + '" aria-label="أكلتها">' + (on ? '✓' : '') + '</button></div>' +
-        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + '</div>';
+        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + dishStrip(m) + '</div>';
     });
     if (n.rules) h += '<div class="card"><b class="gold">قواعد مهمة</b><div style="white-space:pre-line;margin-top:4px">' + esc(n.rules) + '</div></div>';
     return h;
+  }
+  /* ---------- meal library (George 2026-12-16): photo thumbnails per meal, tap = big photo + how to prepare ---------- */
+  var dishRx = null;
+  function dishList() {
+    if (dishRx) return dishRx;
+    dishRx = ((D && D.dishes) || []).map(function (d) { var rx = null; try { rx = d.keywords ? new RegExp(d.keywords) : null; } catch (e) {} return { d: d, rx: rx }; }).filter(function (x) { return x.rx; });
+    return dishRx;
+  }
+  /* the dish named EARLIEST in a line wins (a line is "تونة مع خبز"), ties go to the longest match */
+  function dishOf(line) {
+    var best = null, bi = 1e9, bl = 0;
+    dishList().forEach(function (x) { var m = x.rx.exec(line); if (m && (m.index < bi || (m.index === bi && m[0].length > bl))) { best = x.d; bi = m.index; bl = m[0].length; } });
+    return best;
+  }
+  function mealDishes(m, mainOnly) {
+    var out = [], seen = {};
+    var ls = String(m.items || '').split('\n'); if (!mainOnly) ls = ls.concat(String(m.alts || '').split(/\n|،|\s+أو\s+/));
+    ls.forEach(function (l) { l = l.trim(); if (!l) return; var d = dishOf(l); if (d && (d.image || d.recipe) && !seen[d.slug]) { seen[d.slug] = 1; out.push(d); } });
+    return out;
+  }
+  function dishStrip(m, compact) {
+    var ds = mealDishes(m, compact); if (!ds.length) return '';
+    if (compact) ds = ds.slice(0, 3);
+    return '<div class="dstrip">' + ds.map(function (d) {
+      return '<button class="dth" data-dish="' + esc(d.slug) + '">' + (d.image ? '<img loading="lazy" src="' + esc(G.media(d.image)) + '" alt="">' : '<i>🍽️</i>') + '<span>' + esc(d.name_ar) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function dishSheet(slug) {
+    var d = ((D && D.dishes) || []).find(function (x) { return x.slug === slug; }); if (!d) return;
+    G.sheet((d.image ? '<img class="dbig" src="' + esc(G.media(d.image)) + '" alt="">' : '') + '<div class="h2" style="margin-top:8px">' + esc(d.name_ar) + '</div>' +
+      (d.recipe ? '<b class="gold">طريقة التحضير</b><div style="white-space:pre-line;margin:4px 0 10px;line-height:1.75">' + esc(d.recipe) + '</div>' : '') +
+      (d.video ? '<a class="btn gold block" href="' + esc(d.video) + '" target="_blank" rel="noopener">▶ فيديو طريقة التحضير</a>' : '') +
+      '<p class="muted" style="font-size:12.5px;margin:10px 0 0">الصورة للتوضيح، والكمية حسب خطتك.</p>', function () {});
   }
   function lines(t) { var a = String(t || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); return a.length ? '<ul>' + a.map(function (s) { return '<li>' + esc(s.replace(/^[-•]\s*/, '')) + '</li>'; }).join('') + '</ul>' : ''; }
 
@@ -917,6 +951,7 @@
 
   /* ---------- events ---------- */
   function bind() {
+    $$('[data-dish]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); dishSheet(b.getAttribute('data-dish')); }; });
     $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
     var pvx = $('#pv-x'); if (pvx) pvx.onclick = function () { planSeen('training'); planSeen('nutrition'); render(); };
     $$('[data-go]').forEach(function (b) { b.onclick = function () { if (b.hasAttribute('data-di')) { dayIdx = +b.getAttribute('data-di'); } go(b.getAttribute('data-go')); }; });

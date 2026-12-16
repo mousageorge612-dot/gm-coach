@@ -75,7 +75,7 @@
   function fetchLib(g, log) {
     return ofetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ action: 'data', gender: g, log: !!log }) })
       .then(function (r) { if (!r.ok) throw new Error('lib'); return r.json(); })
-      .then(function (j) { LIB = { t: Date.now(), ex: j.ex }; save('lib', LIB); return j; });
+      .then(function (j) { LIB = { t: Date.now(), ex: j.ex, dishes: j.dishes || [] }; save('lib', LIB); return j; });
   }
 
   /* ---------- fake Supabase ---------- */
@@ -124,6 +124,7 @@
     if (t === 'coach_clients') return ok([ST.me]);
     if (t === 'coach_programs') return ok([ST.training, ST.nutrition]);
     if (t === 'coach_exercises') return ok(exFilter(qs));
+    if (t === 'coach_dishes') return ok(LIB && LIB.dishes || []);
     if (t === 'coach_checkins') {
       if (m === 'GET') return ok(ST.checkins.slice().sort(function (a, b) { return a.day < b.day ? 1 : -1; }));
       rows(body).forEach(function (r) { var k = ST.checkins.filter(function (c) { return c.day === r.day; })[0]; if (k) k.data = r.data; else ST.checkins.push({ day: r.day, data: r.data }); });
@@ -183,6 +184,6 @@
     if (!ST) { rI.call(ls, P + 'gmc_client'); chooser(); return; }
     bar();
     // refresh the exercise library in the background once a day (images / videos George edits)
-    if (!LIB || Date.now() - (LIB.t || 0) > 864e5) fetchLib(ST.gender, false).catch(function () {});
+    if (!LIB || !LIB.dishes || Date.now() - (LIB.t || 0) > 864e5) fetchLib(ST.gender, false).catch(function () {});
   });
 })();
