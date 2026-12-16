@@ -450,8 +450,10 @@
     var n = '(\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?)', g = function (re) { var m = new RegExp(re).exec(t); return m ? m[1].replace(/\s/g, '') : ''; };
     return { min: g(n + '\\s*(?:دقيقة|دقايق|دقائق|د(?![\\u0600-\\u06FF]))'), speed: g('سرعة\\s*' + n), incline: g('(?:^|[\\s(،ب])(?:ميلان|ميول|ميل)(?![\\u0600-\\u06FF])\\s*[(:]?\\s*(?:%\\s*)?' + n) };
   }
+  /* cx.alts = [{type, min, speed, incline, level, note}]: shown when the main machine is busy (George 2026-12-16, APEX: treadmill first, bike / elliptical if busy) */
+  var cxAlt = {};
   function cardioCard(d) {
-    var x = d.cx || {}, text = d.cardio || '', type = x.type || cxType(text);
+    var x0 = d.cx || {}, alts = x0.type && x0.alts || [], ai = cxAlt[dayIdx], x = alts[ai] ? Object.assign({ alts: [] }, alts[ai]) : x0, text = d.cardio || '', type = x.type || cxType(text);
     if (!type && !text) return '';
     if (type === 'none') return '<div class="card cxc none"><div class="cxh"><span class="cxi">😌</span><div><b>' + CXN.none + '</b>' + (text ? '<div class="muted" style="font-size:13px">' + esc(text) + '</div>' : '') + '</div></div></div>';
     var g = x.type ? x : cxGuess(text), st = [];
@@ -460,9 +462,11 @@
     if (g.incline) st.push(['📐', String(g.incline).replace('%', '') + '%', 'ميول']);
     if (g.level) st.push(['🎚', g.level, 'مستوى المقاومة']);
     return '<div class="card cxc"><div class="cxh">' + (CXI[type] ? '<svg class="cxi" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + CXI[type] + '</svg>' : '<span class="cxi">🏃</span>') +
-      '<div><div class="en" style="font-size:11px">CARDIO · بعد الحديد</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b></div></div>' +
+      '<div><div class="en" style="font-size:11px">CARDIO · ' + (alts[ai] ? 'بديل عن ' + esc(CXN[x0.type] || '') : 'بعد الحديد') + '</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b></div></div>' +
       (st.length ? '<div class="cxs">' + st.map(function (s) { return '<div><b>' + esc(s[1]) + '</b><span>' + s[2] + '</span></div>'; }).join('') + '</div>' : '') +
       (x.type && x.note ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(x.note) + '</div>' : text ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(text) + '</div>' : '') +
+      (alts.length ? '<div class="cxalt">' + (alts[ai] ? '<button class="chip" data-cxalt="">↩ رجوع لل' + esc(CXN[x0.type] || 'أساسي') + '</button>' :
+        '<span class="muted" style="font-size:12.5px">' + esc(CXN[x0.type] || 'الجهاز') + ' مشغول؟</span>' + alts.map(function (a, j) { return '<button class="chip" data-cxalt="' + j + '">' + esc(CXN[a.type] || a.type) + '</button>'; }).join('')) + '</div>' : '') +
       (CXHOW[type] ? '<details class="cxhow"><summary>كيف بشغّل ' + (type === 'walk' || type === 'rope' ? 'هالكارديو' : 'الجهاز') + '؟</summary><div>' + esc(CXHOW[type]) + '</div></details>' : '') + '</div>';
   }
   var CXHOW = {
@@ -996,6 +1000,7 @@
 
   /* ---------- events ---------- */
   function bind() {
+    $$('[data-cxalt]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cxalt'); if (v === '') delete cxAlt[dayIdx]; else cxAlt[dayIdx] = +v; render(); var c = $('.cxc'); if (c) c.scrollIntoView({ block: 'center' }); }; });
     $$('[data-dish]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); dishSheet(b.getAttribute('data-dish')); }; });
     $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
     var pvx = $('#pv-x'); if (pvx) pvx.onclick = function () { planSeen('training'); planSeen('nutrition'); render(); };
