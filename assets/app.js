@@ -428,6 +428,51 @@
     if (sw && D.ex[sw]) return D.ex[sw];
     return D.ex[it.ex] || { name_ar: it.name || 'تمرين', id: it.ex };
   }
+  /* ---------- cardio card (George 2026-12-16): machine icon + type + minutes / speed / incline / level ---------- */
+  var CXI = {
+    treadmill: '<path d="M6 50h38l10-7"/><circle cx="11" cy="54" r="3"/><circle cx="41" cy="54" r="3"/><path d="M47 43 41 15"/><path d="M33 11h13l2 6H37z"/><path d="M42 23H29"/>',
+    bike: '<path d="M14 54h34"/><path d="M22 54l7-20h13l-5 20"/><circle cx="35" cy="42" r="5"/><path d="M27 29h-9"/><path d="M42 34l6-18"/><path d="M44 16h9"/>',
+    elliptical: '<path d="M8 54h46"/><ellipse cx="22" cy="47" rx="11" ry="5"/><path d="M48 54 43 14"/><path d="M43 14 31 36M43 14l9 16"/><path d="M37 10h10"/>',
+    stairs: '<path d="M8 54h12V44h12V34h12V24h12"/><path d="M50 24V10"/>',
+    walk: '<circle cx="35" cy="10" r="5"/><path d="M33 18l-4 16 8 8 2 14M29 34l-8 20M31 22l-10 8M35 22l10 6"/>',
+    rope: '<circle cx="32" cy="10" r="5"/><path d="M32 16v18l-6 16M32 34l6 16M32 22l-10 8M32 22l10 8"/><path d="M22 30c-16 12-10 28 10 28s26-16 10-28"/>'
+  };
+  var CXN = { treadmill: 'تريدميل', bike: 'بسكليت ثابت', elliptical: 'أوروبيك (إليبتيكال)', stairs: 'جهاز الدرج', walk: 'مشي', rope: 'نط الحبل', none: 'بدون كارديو' };
+  var CXR = [['none', /بدون كارديو|لا كارديو/], ['treadmill', /مشي[^\n،.]{0,30}(تريدميل|مائل|مايل|منحدر|ميل)|تريدميل|treadmill/i], ['elliptical', /إليبتيكال|اليبتيكال|أوروبيك|اوروبيك|elliptical/i],
+    ['bike', /بسكليت|دراجة|عجلة ثابتة|bike/i], ['stairs', /جهاز الدرج|درج|ستيربر|stair/i], ['rope', /نط الحبل|حبل/], ['walk', /مشي/]];
+  function cxType(t) {
+    var best = '', bi = 1e9, bl = 0; t = String(t || '');
+    CXR.forEach(function (r) { var m = r[1].exec(t); if (m && (m.index < bi || (m.index === bi && m[0].length > bl))) { best = r[0]; bi = m.index; bl = m[0].length; } });
+    return best;
+  }
+  function cxGuess(t) {
+    t = String(t || ''); if (/\n/.test(t)) return {}; // weekly progressions stay as written text
+    var n = '(\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?)', g = function (re) { var m = new RegExp(re).exec(t); return m ? m[1].replace(/\s/g, '') : ''; };
+    return { min: g(n + '\\s*(?:دقيقة|دقايق|دقائق|د(?![\\u0600-\\u06FF]))'), speed: g('سرعة\\s*' + n), incline: g('(?:^|[\\s(،ب])(?:ميلان|ميول|ميل)(?![\\u0600-\\u06FF])\\s*[(:]?\\s*(?:%\\s*)?' + n) };
+  }
+  function cardioCard(d) {
+    var x = d.cx || {}, text = d.cardio || '', type = x.type || cxType(text);
+    if (!type && !text) return '';
+    if (type === 'none') return '<div class="card cxc none"><div class="cxh"><span class="cxi">😌</span><div><b>' + CXN.none + '</b>' + (text ? '<div class="muted" style="font-size:13px">' + esc(text) + '</div>' : '') + '</div></div></div>';
+    var g = x.type ? x : cxGuess(text), st = [];
+    if (g.min) st.push(['⏱', g.min, 'دقيقة']);
+    if (g.speed) st.push(['⚡', g.speed, 'كم/س سرعة']);
+    if (g.incline) st.push(['📐', String(g.incline).replace('%', '') + '%', 'ميول']);
+    if (g.level) st.push(['🎚', g.level, 'مستوى المقاومة']);
+    return '<div class="card cxc"><div class="cxh">' + (CXI[type] ? '<svg class="cxi" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + CXI[type] + '</svg>' : '<span class="cxi">🏃</span>') +
+      '<div><div class="en" style="font-size:11px">CARDIO · بعد الحديد</div><b style="font-size:17px">' + esc(CXN[type] || 'كارديو') + '</b></div></div>' +
+      (st.length ? '<div class="cxs">' + st.map(function (s) { return '<div><b>' + esc(s[1]) + '</b><span>' + s[2] + '</span></div>'; }).join('') + '</div>' : '') +
+      (x.type && x.note ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(x.note) + '</div>' : text ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(text) + '</div>' : '') +
+      (CXHOW[type] ? '<details class="cxhow"><summary>كيف بشغّل ' + (type === 'walk' || type === 'rope' ? 'هالكارديو' : 'الجهاز') + '؟</summary><div>' + esc(CXHOW[type]) + '</div></details>' : '') + '</div>';
+  }
+  var CXHOW = {
+    treadmill: '1- اوقف على الأطراف (مو عالحزام) واكبس Start.\n2- ارفع السرعة بزر Speed + للرقم المكتوب فوق.\n3- ارفع الميول بزر Incline + للرقم المكتوب فوق.\n4- امشي بنص الحزام وظهرك مستقيم، ولا تمسك المقابض.\n5- آخر دقيقتين نزّل السرعة والميول شوي، وبعدين Stop.\nلازم تقدر تحكي وإنت ماشي. إذا لهثت كتير، نزّل الميول أول.',
+    bike: '1- ظبّط الكرسي: لما الدواسة تحت، ركبتك بتكون مثنية شوي.\n2- اكبس Start (أو ابدأ دوّر لحتى تشتغل الشاشة).\n3- ارفع المقاومة (Level) لحتى تحس بشد خفيف برجليك.\n4- دوّر بإيقاع ثابت (70-90 دورة بالدقيقة، RPM على الشاشة).\n5- آخر دقيقتين نزّل المقاومة.',
+    elliptical: '1- اطلع عالدواسات وامسك المقابض اللي بتتحرك.\n2- ابدأ دوّر لقدّام لحتى تشتغل الشاشة.\n3- ارفع المقاومة (Level) لمستوى بتقدر فيه تحكي.\n4- ظهرك مستقيم، ورجليك كاملة عالدواسة.\n5- آخر دقيقتين نزّل المقاومة.',
+    stairs: '1- اكبس Start واختار المستوى.\n2- اطلع بكامل رجلك على الدرجة.\n3- لا تتكي على المقابض، بس امسكها خفيف للتوازن.\n4- آخر دقيقتين نزّل المستوى.',
+    walk: 'امشي بسرعة بتقدر فيها تحكي بس ما تغني. ظهرك مستقيم وإيديك بتتحرك معك.',
+    rope: 'نط على أطراف رجليك نطات زغيرة، وإيديك جنبك وبيدوروا الحبل من الرسغ. ارتاح 30 ثانية كل دقيقة إذا لزم.'
+  };
   function trainView() {
     var ds = days();
     if (!ds.length) return '<div class="empty">خطتك التدريبية رح تنزل هون قريباً.</div>';
@@ -442,7 +487,7 @@
       (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px">' + esc(d.notes) + '</div>' : '') + '</div>';
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
-    if (d.cardio) h += '<div class="card"><b class="gold">كارديو</b><div>' + esc(d.cardio) + '</div></div>';
+    h += cardioCard(d);
     if (D.training.data.notes) h += '<div class="card"><b class="gold">ملاحظات الكوتش</b><div style="white-space:pre-line">' + esc(D.training.data.notes) + '</div></div>';
     return h;
   }

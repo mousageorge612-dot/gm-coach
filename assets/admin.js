@@ -521,9 +521,13 @@
         inp.oninput = function () {
           var path = inp.getAttribute('data-k').split('.'), o = path[0] === 'title' ? P : P.data, last = path.pop();
           if (path[0] === 'title') { P.title = inp.value; dirty = true; return; }
-          path.forEach(function (k) { o = o[k]; }); o[last] = inp.value; dirty = true;
+          path.forEach(function (k) { if (o[k] == null) o[k] = {}; o = o[k]; }); o[last] = inp.value; dirty = true;
         };
       });
+      $$('select.cxt', host).forEach(function (sel) { sel.onchange = function () {
+        var day = P.data.days[+sel.getAttribute('data-d')], cx = day.cx || (day.cx = {});
+        if (sel.value && !cx.note && day.cardio) cx.note = day.cardio; /* keep the old text as the note */
+        cx.type = sel.value; if (!sel.value) delete day.cx; dirty = true; draw(); }; });
       $$('[data-act]', host).forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-act'), b); }; });
       $('#sv').onclick = save;
       var hb = $('#hist'); if (hb) hb.onclick = function () { history(P, function (data) { P.data = data; dirty = true; draw(); }); };
@@ -552,6 +556,18 @@
     draw();
   }
   function swap(a, i, j) { var t = a[i]; a[i] = a[j]; a[j] = t; }
+  /* cardio after weights (George 2026-12-16): machine type + minutes / speed / incline / level; the client sees an icon + how-to */
+  var CXT = [['', 'نوع الكارديو: حسب النص'], ['treadmill', 'تريدميل'], ['bike', 'بسكليت ثابت'], ['elliptical', 'أوروبيك (إليبتيكال)'], ['stairs', 'جهاز الدرج'], ['walk', 'مشي بالخارج'], ['rope', 'نط الحبل'], ['none', 'بدون كارديو']];
+  function cardioEd(day, d) {
+    var x = day.cx || {}, t = x.type || '', k = 'days.' + d + '.cx.';
+    var f = function (n, ph, show) { return show ? '<label><span class="muted" style="font-size:11px">' + ph + '</span><input class="input" dir="ltr" data-k="' + k + n + '" value="' + esc(x[n] || '') + '"></label>' : ''; };
+    return '<div class="cxed" style="margin-top:10px;padding:10px;border:1px dashed #3a3a3a;border-radius:12px"><b class="gold" style="font-size:13px">🏃 كارديو بعد الحديد</b>' +
+      '<select class="input cxt" style="margin-top:6px" data-k="' + k + 'type" data-d="' + d + '">' + CXT.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === t ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      (t && t !== 'none' ? '<div class="f4" style="margin-top:6px">' + f('min', 'دقائق', 1) + f('speed', 'سرعة كم/س', t === 'treadmill') + f('incline', 'ميول %', t === 'treadmill') + f('level', 'مستوى المقاومة', t === 'bike' || t === 'elliptical' || t === 'stairs') + '</div>' : '') +
+      (t ? '<textarea class="input" rows="2" style="margin-top:6px" placeholder="ملاحظة (إحماء، تدرّج بالأسابيع…)" data-k="' + k + 'note">' + esc(x.note || '') + '</textarea>'
+        : '<input class="input" style="margin-top:6px" placeholder="كارديو (مثلاً: مشي مايل على التريدميل 15 دقيقة)" data-k="days.' + d + '.cardio" value="' + esc(day.cardio || '') + '">' +
+          '<div class="muted" style="font-size:11.5px;margin-top:4px">اختار نوع الجهاز فوق لتكتب الدقائق والسرعة والميول بخانات واضحة. بدون نوع، التطبيق بيتعرّف عالجهاز من النص.</div>') + '</div>';
+  }
   function trainingHtml(D, gender) {
     D.days = D.days || [];
     var h = '';
@@ -569,7 +585,7 @@
           '<div class="ctl"><button data-act="it-up" data-d="' + d + '" data-i="' + i + '">↑</button><button data-act="it-down" data-d="' + d + '" data-i="' + i + '">↓</button><button data-act="it-del" data-d="' + d + '" data-i="' + i + '" class="red">✕</button></div></div>';
       });
       h += '<button class="btn sm gold" data-act="add-ex" data-d="' + d + '">+ تمرين</button>' +
-        '<div class="grid2" style="margin-top:8px"><input class="input" placeholder="كارديو (مثلاً: مشي سريع 20 دقيقة)" data-k="days.' + d + '.cardio" value="' + esc(day.cardio || '') + '"><input class="input" placeholder="ملاحظة لليوم" data-k="days.' + d + '.notes" value="' + esc(day.notes || '') + '"></div></div>';
+        cardioEd(day, d) + '<input class="input" style="margin-top:6px" placeholder="ملاحظة لليوم" data-k="days.' + d + '.notes" value="' + esc(day.notes || '') + '"></div>';
     });
     h += '<button class="btn block" data-act="add-day">+ يوم تمرين</button>' +
       '<label class="field" style="margin-top:12px"><span>ملاحظات عامة للخطة</span><textarea class="input" data-k="notes">' + esc(D.notes || '') + '</textarea></label>';
