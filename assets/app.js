@@ -17,6 +17,8 @@
   /* ---------- boot ---------- */
   function boot() {
     try { var t = localStorage.getItem('gmc_tab'); if (t) tab = t; } catch (e) {}
+    /* a push can open a tab directly: ./#food (supplement reminder), ./#prog, ./#today */
+    var hs = String(location.hash || '').slice(1); if (['today', 'train', 'food', 'prog', 'me'].indexOf(hs) >= 0) { tab = hs; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     if (!S.a) return renderLogin();
     D = loadCache();
     if (D) render(); else $('#app').innerHTML = '<div class="spinner"></div>';
@@ -196,6 +198,7 @@
           '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + dishStrip(m, true) + '</div>';
       } else h += '<div class="card"><b class="green">أكلت كل وجبات اليوم ✓</b></div>';
     }
+    if (n) h += suppCard(c, true);
     h += energyCard(c) + kcalCard(c, true);
     // water
     /* water back on Today (buttons, as before) by clients' request, George 2026-12-02; progress tab keeps the slider */
@@ -788,14 +791,48 @@
       marks + tgt + '</div>' +
       '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · إنت هلق ' + zone + ' · الأرقام تقريبية' + (n.maint ? '' : '، الحدود تقدير') + '.</div></div>';
   }
+  /* ---------- supplement plan (George 2026-12-17): nutrition data.supps = [{name, dose, when, t (24h reminder), days all|train|split, rest_when, rest_t, note}]
+     ticks in today's check-in: supps[i] = true. The coach-push "supps" run reminds at t, grouped by time, and skips ticked ones. ---------- */
+  function trainToday() { var c = D.checkins[G.today()] || {}; return days().length > 0 && todayIdx() >= 0 && c.postpone == null; }
+  function t12(t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return ''; var h = +m[1]; return ((h % 12) || 12) + ':' + m[2] + ' ' + (h < 12 ? 'ص' : 'م'); }
+  function suppsToday() {
+    var L = (D.nutrition && D.nutrition.data && D.nutrition.data.supps) || [], tr = trainToday(), out = [];
+    L.forEach(function (x, i) {
+      if (!x || !String(x.name || '').trim()) return;
+      var e = { i: i, name: x.name, dose: x.dose || '', note: x.note || '', when: x.when || '', t: x.t || '' };
+      if (x.days === 'train' && !tr) return;
+      if (x.days === 'split' && !tr) { e.when = x.rest_when || e.when; e.t = x.rest_t || e.t; }
+      out.push(e);
+    });
+    return out.sort(function (a, b) { return (a.t || '99') < (b.t || '99') ? -1 : (a.t || '99') > (b.t || '99') ? 1 : a.i - b.i; });
+  }
+  function suppRow(e, on) {
+    return '<div class="sprow' + (on ? ' done' : '') + '"><div style="flex:1;min-width:0"><b>' + esc(e.name) + '</b>' + (e.dose ? ' <span class="gold">' + esc(e.dose) + '</span>' : '') +
+      '<div class="muted" style="font-size:12.5px">' + esc(e.when) + (e.when && e.t ? ' · ' : '') + (e.t ? '<span style="unicode-bidi:isolate">' + t12(e.t) + '</span>' : '') + '</div>' +
+      (e.note ? '<div class="muted" style="font-size:12px">' + esc(e.note) + '</div>' : '') + '</div>' +
+      '<button class="check' + (on ? ' on' : '') + '" data-supp="' + e.i + '" aria-label="أخدته">' + (on ? '✓' : '') + '</button></div>';
+  }
+  function suppCard(c, compact) {
+    var all = (D.nutrition && D.nutrition.data && D.nutrition.data.supps) || []; if (!all.length) return '';
+    var L = suppsToday(), tk = c.supps || {}, done = L.filter(function (e) { return tk[e.i]; }).length;
+    if (compact) {
+      if (!L.length) return '';
+      var nx = L.filter(function (e) { return !tk[e.i]; })[0];
+      if (!nx) return '<div class="card" style="padding:10px 14px"><b class="green">💊 أخدت مكملات اليوم ✓</b></div>';
+      return '<div class="card"><div class="muted" style="font-size:12.5px;margin-bottom:4px">💊 المكمل الجاي (' + (done + 1) + ' من ' + L.length + ')</div>' + suppRow(nx, false) + '</div>';
+    }
+    if (!L.length) return '<div class="card"><b>💊 مكملاتي اليوم</b><div class="muted" style="font-size:13px;margin-top:2px">اليوم راحة، ما في مكملات عليك.</div></div>';
+    return '<div class="card"><div class="row"><b>💊 مكملاتي اليوم</b><span class="pill ' + (done === L.length ? 'g' : 'y') + '" style="flex:0 0 auto">' + done + ' / ' + L.length + '</span></div>' +
+      L.map(function (e) { return suppRow(e, !!tk[e.i]); }).join('') + '<div class="muted" style="font-size:12px;margin-top:6px">علّم ✓ لما تاخده، وما بيوصلك تذكير فيه.</div></div>';
+  }
   function foodView() {
     var n = D.nutrition && D.nutrition.data;
-    if (!n || !(n.meals || []).length) return '<div class="empty">خطتك الغذائية رح تنزل هون قريباً.</div>' + kcalCard(D.checkins[G.today()] || {}, false);
+    if (!n || !(n.meals || []).length) return '<div class="empty">خطتك الغذائية رح تنزل هون قريباً.</div>' + (n ? suppCard(D.checkins[G.today()] || {}, false) : '') + kcalCard(D.checkins[G.today()] || {}, false);
     var c = D.checkins[G.today()] || {}, done = c.meals || {};
     var h = '<div class="dayhead"><div class="en">NUTRITION PLAN</div><div class="h1">' + esc(D.nutrition.title || 'خطتي الغذائية') + '</div></div>';
     if (n.kcal || n.p) h += '<div class="card"><div class="macros"><div><b>' + esc(n.kcal || '-') + '</b><span>سعرة</span></div><div><b>' + esc(n.p || '-') + '</b><span>بروتين غ</span></div><div><b>' + esc(n.c || '-') + '</b><span>كارب غ</span></div><div><b>' + esc(n.f || '-') + '</b><span>دهون غ</span></div></div>' +
       (n.water ? '<div class="muted" style="text-align:center;margin-top:8px">المي: ' + esc(n.water) + '</div>' : '') + '</div>';
-    h += energyCard(c) + kcalCard(c, false);
+    h += suppCard(c, false) + energyCard(c) + kcalCard(c, false);
     n.meals.forEach(function (m, i) {
       var on = !!done[i];
       h += '<div class="meal' + (on ? ' done' : '') + '"><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (i + 1))) + '</span>' + (m.kcal ? '<span class="muted" style="font-size:12.5px">' + esc(m.kcal) + ' سعرة</span>' : '') + '</div>' +
@@ -1033,6 +1070,9 @@
         c.meals[i] = !c.meals[i]; if (!c.meals[i]) c.offplan = offList(c).filter(function (o) { return String(o.for) !== String(i); });
         recalcFood(c); saveCheckin(t, true); render();
       };
+    });
+    $$('[data-supp]').forEach(function (b) {
+      b.onclick = function () { var c = todayC(), i = b.getAttribute('data-supp'); c.supps = c.supps || {}; if (c.supps[i]) delete c.supps[i]; else c.supps[i] = true; saveCheckin(G.today(), true); render(); };
     });
     var opa = $('#op-add'); if (opa) opa.onclick = offplanSheet;
     $$('[data-opdel]').forEach(function (b) { b.onclick = function () { var c = todayC(), di = +b.getAttribute('data-opdel'), o = offList(c)[di]; if (o && o.for != null && o.for !== '' && c.meals && c.meals[o.for] === 'rep') delete c.meals[o.for]; c.offplan = offList(c).filter(function (_, i) { return i !== di; }); recalcFood(c); saveCheckin(G.today(), true); render(); }; });
