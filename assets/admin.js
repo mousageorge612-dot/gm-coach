@@ -62,9 +62,20 @@
   function shell(active, body) {
     $('#app').innerHTML = '<div class="wrap wide"><div class="top"><div class="brand"><img src="../assets/img/logo.png" alt="GM"><div><b>لوحة التحكم</b><small>GM COACH</small></div></div>' +
       '<div style="display:flex;gap:6px">' + (NATIVE ? '<button class="btn sm' + (nativeOn() ? ' gold' : ' ghost') + '" id="ntf-n">🔔 ' + (nativeOn() ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : 'Notification' in window && 'PushManager' in window ? '<button class="btn sm' + (Notification.permission === 'granted' ? ' gold' : ' ghost') + '" id="ntf" title="الإشعارات">🔔 ' + (Notification.permission === 'granted' ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : '<button class="btn sm ghost" id="ntf-x">🔔 الإشعارات</button>') +
-      '<button class="btn sm ghost" id="lo">خروج</button></div></div><nav class="nav">' +
+      '<button class="btn sm ghost" id="bk" title="تنزيل آخر نسخة احتياطية">💾 نسخة</button><button class="btn sm ghost" id="lo">خروج</button></div></div><nav class="nav">' +
       [['clients', 'المشتركين'], ['gym', '🏋️ الجيم'], ['ex', 'مكتبة التمارين'], ['dishes', '🍽️ مكتبة الأكلات'], ['tpl', 'القوالب'], ['inbox', 'الإشعارات <span class="nbadge" id="nbadge"></span>']].map(function (n) { return '<a href="#' + n[0] + '" class="' + (active === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
       '</nav><div id="main">' + body + '</div></div>';
+    $('#bk').onclick = function () {
+      G.toast('لحظة...');
+      S.rest('coach_backups', 'select=taken_at,data&order=taken_at.desc&limit=1').then(function (r) {
+        if (!r || !r[0]) return G.toast('ما في نسخة لسا');
+        var d = new Date(r[0].taken_at), name = 'gm-coach-backup-' + d.toISOString().slice(0, 10) + '.json';
+        var url = URL.createObjectURL(new Blob([JSON.stringify(r[0].data)], { type: 'application/json' }));
+        var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+        G.toast('نزلت نسخة ' + d.toLocaleDateString('ar-SY') + ' ✓ خليها بمكان آمن');
+      }, function () { G.toast('ما زبط التنزيل، جرّب كمان مرة'); });
+    };
     $('#lo').onclick = function () { S.clear(); if (NATIVE && NATIVE.logout) try { NATIVE.logout(); } catch (e) {} renderLogin(); };
     var nn = $('#ntf-n'); if (nn) nn.onclick = function () {
       if (nativeOn()) { try { NATIVE.requestPermission(); NATIVE.notify('إشعار تجربة ✅', 'إشعارات لوحة التحكم شغالة عالتابلت.'); } catch (e) {} return G.toast('مفعّلة ✓ بيوصلك الملخص الليلي وتنبيهات التجديد (ممكن يتأخر لربع ساعة)'); }
