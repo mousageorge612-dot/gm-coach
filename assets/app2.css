@@ -53,3 +53,4 @@
 .cxhow{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.cxhow summary{cursor:pointer;font-weight:700;color:var(--gold);font-size:13.5px}
 .cxhow div{white-space:pre-line;font-size:13.5px;line-height:1.8;margin-top:6px}
 .cxalt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}.cxalt .chip{margin:0}
+.sprow{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #222}.sprow:first-of-type{border-top:0}.card>.row+.sprow{border-top:0;margin-top:4px}.sprow.done b{opacity:.65}

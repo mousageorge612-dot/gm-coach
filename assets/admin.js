@@ -528,6 +528,7 @@
         var day = P.data.days[+sel.getAttribute('data-d')], cx = day.cx || (day.cx = {});
         if (sel.value && !cx.note && day.cardio) cx.note = day.cardio; /* keep the old text as the note */
         cx.type = sel.value; if (!sel.value) delete day.cx; dirty = true; draw(); }; });
+      $$('select.spd', host).forEach(function (sel) { sel.onchange = function () { var x = P.data.supps[+sel.getAttribute('data-i')]; x.days = sel.value; if (sel.value !== 'split') { delete x.rest_when; delete x.rest_t; } dirty = true; draw(); }; });
       $$('[data-act]', host).forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-act'), b); }; });
       $('#sv').onclick = save;
       var hb = $('#hist'); if (hb) hb.onclick = function () { history(P, function (data) { P.data = data; dirty = true; draw(); }); };
@@ -551,6 +552,9 @@
       else if (a === 'meal-down' && i < D.meals.length - 1) swap(D.meals, i, i + 1);
       else if (a === 'meal-copy') D.meals.splice(i + 1, 0, JSON.parse(JSON.stringify(D.meals[i])));
       else if (a === 'meal-del') { if (!confirm('حذف الوجبة؟')) return; D.meals.splice(i, 1); }
+      else if (a === 'add-supp') { D.supps = D.supps || []; D.supps.push({ name: '', dose: '', when: '', t: '', days: 'all', note: '' }); }
+      else if (a === 'sp-up' && i > 0) swap(D.supps, i, i - 1);
+      else if (a === 'sp-del') { if (!confirm('حذف المكمل؟')) return; D.supps.splice(i, 1); if (!D.supps.length) delete D.supps; }
       draw();
     }
     draw();
@@ -607,8 +611,24 @@
         '<div class="row" style="flex:none;gap:4px"><button class="btn sm" data-act="meal-up" data-i="' + i + '">↑</button><button class="btn sm" data-act="meal-down" data-i="' + i + '">↓</button><button class="btn sm" data-act="meal-copy" data-i="' + i + '">نسخ</button><button class="btn sm danger" data-act="meal-del" data-i="' + i + '">✕</button></div></div>' +
         '<div class="grid2"><textarea class="input" placeholder="المكونات (كل سطر عنصر)" data-k="meals.' + i + '.items">' + esc(m.items || '') + '</textarea><textarea class="input" placeholder="البدائل" data-k="meals.' + i + '.alts">' + esc(m.alts || '') + '</textarea></div></div>';
     });
-    h += '<button class="btn block" data-act="add-meal">+ وجبة</button><label class="field" style="margin-top:12px"><span>قواعد وملاحظات</span><textarea class="input" rows="5" data-k="rules">' + esc(D.rules || '') + '</textarea></label>';
+    h += '<button class="btn block" data-act="add-meal">+ وجبة</button>' + suppEd(D) + '<label class="field" style="margin-top:12px"><span>قواعد وملاحظات</span><textarea class="input" rows="5" data-k="rules">' + esc(D.rules || '') + '</textarea></label>';
     return h;
+  }
+  /* supplement plan (George 2026-12-17): each supplement + dose + when, shown to the client with a tick and a reminder push at t (24h) */
+  var SPD = [['all', 'كل يوم'], ['train', 'أيام التمرين بس'], ['split', 'كل يوم، بس بيوم الراحة بوقت تاني']];
+  function suppEd(D) {
+    var L = D.supps || [];
+    var h = '<div class="card" style="margin-top:12px"><b>💊 خطة المكملات</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">بتطلع للمشترك بتبويب «أكلي» مع ✓، وبيوصله تذكير بالوقت المكتوب (إذا مفعّل الإشعارات). التذكيرات بنفس الوقت بتنجمع بإشعار واحد.</div>';
+    L.forEach(function (x, i) {
+      var k = 'supps.' + i + '.', dd = x.days || 'all';
+      h += '<div class="meal-ed"><div class="row" style="margin-bottom:6px"><input class="input" placeholder="المكمل (كرياتين)" data-k="' + k + 'name" value="' + esc(x.name || '') + '"><input class="input" style="flex:0 0 110px" placeholder="الجرعة (5 غ)" data-k="' + k + 'dose" value="' + esc(x.dose || '') + '">' +
+        '<div class="row" style="flex:none;gap:4px"><button class="btn sm" data-act="sp-up" data-i="' + i + '">↑</button><button class="btn sm danger" data-act="sp-del" data-i="' + i + '">✕</button></div></div>' +
+        '<div class="row" style="margin-bottom:6px"><input class="input" placeholder="إمتى؟ (مع الفطور، قبل التمرين بنص ساعة)" data-k="' + k + 'when" value="' + esc(x.when || '') + '"><label style="flex:0 0 130px"><span class="muted" style="font-size:11px">وقت التذكير</span><input class="input" type="time" dir="ltr" data-k="' + k + 't" value="' + esc(x.t || '') + '"></label></div>' +
+        '<select class="input spd" data-i="' + i + '">' + SPD.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === dd ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+        (dd === 'split' ? '<div class="row" style="margin-top:6px"><input class="input" placeholder="بيوم الراحة إمتى؟ (بعد الغدا)" data-k="' + k + 'rest_when" value="' + esc(x.rest_when || '') + '"><label style="flex:0 0 130px"><span class="muted" style="font-size:11px">وقت يوم الراحة</span><input class="input" type="time" dir="ltr" data-k="' + k + 'rest_t" value="' + esc(x.rest_t || '') + '"></label></div>' : '') +
+        '<input class="input" style="margin-top:6px" placeholder="ملاحظة (اختياري): مع كاسة مي، بعيد عن الشاي…" data-k="' + k + 'note" value="' + esc(x.note || '') + '"></div>';
+    });
+    return h + '<button class="btn block" data-act="add-supp">+ مكمل</button></div>';
   }
   function history(P, restore) {
     S.rest('coach_program_history', 'select=id,version,saved_at,data&program_id=eq.' + P.id + '&order=version.desc&limit=30').then(function (r) {
