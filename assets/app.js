@@ -9,8 +9,21 @@
   var D = null;            // {me, training, nutrition, ex:{id:row}, checkins:{day:data}, logs:[...]}
   var tab = 'today', dayIdx = null, openLog = {};
   var NATIVE = window.GMNative || null;   // Android APK bridge (beta APK only)
+  /* coach preview (George 2026-12-18): /?as=<client uid>, opened from the dashboard, shows the client's app exactly as they see it.
+     It uses the coach's own login (RLS lets the coach read every client), and nothing is saved: every write is dropped. */
+  var AS = (/[?&]as=([0-9a-f-]{36})(?:&|$)/i.exec(location.search) || [])[1] || null;
+  if (AS) {
+    S = new G.Session('gmc_coach'); NATIVE = null;
+    if (S.a) S.a.uid = AS;
+    var save0 = S.save, api0 = S.api, pvT = 0;
+    var pvNote = function () { if (Date.now() - pvT > 4000) { pvT = Date.now(); G.toast('معاينة: التعديلات ما بتنحفظ عند المشترك'); } };
+    S.save = function (j, u) { save0.call(this, j, u); this.a.uid = AS; };
+    S.api = function (path, o) { if (o && o.method && o.method !== 'GET') { pvNote(); return Promise.resolve([]); } return api0.call(this, path, o); };
+    S.upload = function () { pvNote(); return Promise.reject(new Error('preview')); };
+    S.clear = function () { location.href = 'admin/'; };
+  }
 
-  function cacheKey() { return 'gmc_cache_' + (S.a && S.a.uid); }
+  function cacheKey() { return (AS ? 'gmc_pvcache_' : 'gmc_cache_') + (S.a && S.a.uid); }
   function saveCache() { try { localStorage.setItem(cacheKey(), JSON.stringify(D)); } catch (e) {} }
   function loadCache() { try { return JSON.parse(localStorage.getItem(cacheKey())); } catch (e) { return null; } }
 
@@ -19,10 +32,12 @@
     try { var t = localStorage.getItem('gmc_tab'); if (t) tab = t; } catch (e) {}
     /* a push can open a tab directly: ./#food (supplement reminder), ./#prog, ./#today */
     var hs = String(location.hash || '').slice(1); if (['today', 'train', 'food', 'prog', 'me'].indexOf(hs) >= 0) { tab = hs; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    if (AS && !S.a) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">للمعاينة لازم تكون مسجّل دخول بالداشبورد على نفس الجهاز والمتصفح.</p><a class="btn gold" href="admin/">افتح الداشبورد</a></div>'; return; }
     if (!S.a) return renderLogin();
     D = loadCache();
     if (D) render(); else $('#app').innerHTML = '<div class="spinner"></div>';
     refresh();
+    if (AS) return;
     if (!NATIVE) pushSub(false);
     S.upsert('coach_beta_users', { client_id: S.a.uid, last_seen: new Date().toISOString(), native: !!NATIVE }, 'client_id').catch(function () {});
   }
@@ -84,7 +99,7 @@
   };
   function render() {
     if (!D) return;
-    var html = '<div class="wrap"><div class="top"><div class="brand"><img src="' + IMG + 'logo.png" alt="GM"><div><b>' + esc(firstName()) + '</b><small>GM COACH</small></div></div>' + expiryPill() + '</div>';
+    var html = (AS ? '<div class="pvbar">👁️ معاينة: هيك بيشوف <b>' + esc(D.me.name || '') + '</b> التطبيق · ما في شي بينحفظ <a href="admin/#client/' + AS + '">رجوع للداشبورد</a></div>' : '') + '<div class="wrap"><div class="top"><div class="brand"><img src="' + IMG + 'logo.png" alt="GM"><div><b>' + esc(firstName()) + '</b><small>GM COACH</small></div></div>' + expiryPill() + '</div>';
     if (expired()) html += expiredView();
     else if (tab === 'today') html += todayView();
     else if (tab === 'train') html += trainView();
@@ -872,7 +887,7 @@
         h += '<div class="row"><b>' + esc(x.name) + '</b><span class="pill ' + (!has ? 'y' : n <= tg ? 'g' : 'r') + '" style="flex:0 0 auto">' + (tg === 0 ? 'هدفك: صفر' : 'هدفك: ' + tg + ' أو أقل') + '</span></div>' +
           '<div class="hbq"><button class="btn" data-hq="' + o.i + '" data-v="1" aria-label="زيد">+</button><div><b style="font-size:30px">' + (has ? n : '–') + '</b><div class="muted" style="font-size:12px">' + esc(unit) + (day === td ? ' اليوم' : '') + '</div></div><button class="btn" data-hq="' + o.i + '" data-v="-1" aria-label="نقّص">−</button></div>' +
           (!has ? '<button class="btn sm block" data-hq="' + o.i + '" data-v="0">ولا وحدة اليوم ✓</button>' : n === 0 ? '<div class="green" style="font-size:13px;text-align:center">يوم بلا ' + esc(unit) + ' 💪 برافو</div>' : n > tg ? '<div class="muted" style="font-size:13px;text-align:center">زدت عن الهدف اليوم. مو مشكلة يوم واحد، المهم ما يصيروا يومين ورا بعض.</div>' : '') +
-          '<div class="muted" style="font-size:12.5px;margin-top:6px">🔥 ' + st + ' يوم ورا بعض ضمن الهدف' + (sv ? ' · 💰 وفّرت هالشهر <b class="gold" style="unicode-bidi:isolate">' + sv.toLocaleString('en') + ' ' + esc(x.cur || 'ل.س') + '</b>' : '') + '</div>';
+          '<div class="muted" style="font-size:12.5px;margin-top:6px">🔥 ' + st + ' يوم ورا بعض ضمن الهدف' + (sv ? ' · 💰 وفّرت هالشهر <b class="gold" dir="' + (/[a-z]/i.test(x.cur || '') ? 'ltr' : 'rtl') + '" style="unicode-bidi:isolate">' + sv.toLocaleString('en') + ' ' + esc(x.cur || 'ل.س') + '</b>' : '') + '</div>';
       } else {
         var on = v === true;
         h += '<div class="row"><div><b>' + esc(x.name) + '</b><div class="muted" style="font-size:12.5px">🔥 ' + st + ' يوم ورا بعض</div></div><button class="check' + (on ? ' on' : '') + '" data-hb="' + o.i + '" aria-label="عملتها">' + (on ? '✓' : '') + '</button></div>';
