@@ -872,7 +872,7 @@
         h += '<div class="row"><b>' + esc(x.name) + '</b><span class="pill ' + (!has ? 'y' : n <= tg ? 'g' : 'r') + '" style="flex:0 0 auto">' + (tg === 0 ? 'هدفك: صفر' : 'هدفك: ' + tg + ' أو أقل') + '</span></div>' +
           '<div class="hbq"><button class="btn" data-hq="' + o.i + '" data-v="1" aria-label="زيد">+</button><div><b style="font-size:30px">' + (has ? n : '–') + '</b><div class="muted" style="font-size:12px">' + esc(unit) + (day === td ? ' اليوم' : '') + '</div></div><button class="btn" data-hq="' + o.i + '" data-v="-1" aria-label="نقّص">−</button></div>' +
           (!has ? '<button class="btn sm block" data-hq="' + o.i + '" data-v="0">ولا وحدة اليوم ✓</button>' : n === 0 ? '<div class="green" style="font-size:13px;text-align:center">يوم بلا ' + esc(unit) + ' 💪 برافو</div>' : n > tg ? '<div class="muted" style="font-size:13px;text-align:center">زدت عن الهدف اليوم. مو مشكلة يوم واحد، المهم ما يصيروا يومين ورا بعض.</div>' : '') +
-          '<div class="muted" style="font-size:12.5px;margin-top:6px">🔥 ' + st + ' يوم ورا بعض ضمن الهدف' + (sv ? ' · 💰 وفّرت هالشهر <b class="gold" style="unicode-bidi:isolate">' + sv.toLocaleString('en') + ' ل.س</b>' : '') + '</div>';
+          '<div class="muted" style="font-size:12.5px;margin-top:6px">🔥 ' + st + ' يوم ورا بعض ضمن الهدف' + (sv ? ' · 💰 وفّرت هالشهر <b class="gold" style="unicode-bidi:isolate">' + sv.toLocaleString('en') + ' ' + esc(x.cur || 'ل.س') + '</b>' : '') + '</div>';
       } else {
         var on = v === true;
         h += '<div class="row"><div><b>' + esc(x.name) + '</b><div class="muted" style="font-size:12.5px">🔥 ' + st + ' يوم ورا بعض</div></div><button class="check' + (on ? ' on' : '') + '" data-hb="' + o.i + '" aria-label="عملتها">' + (on ? '✓' : '') + '</button></div>';
