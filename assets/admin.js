@@ -460,7 +460,7 @@
       var left = c.end_date ? G.diffDays(G.today(), c.end_date) : null;
       $('#main').innerHTML = '<div class="card"><div class="row" style="align-items:flex-start"><div><div class="h1">' + esc(c.name) + '</div><div class="muted" style="font-size:13px"><span dir="ltr">@' + esc(c.username) + '</span> · ' + (c.gender === 'female' ? 'أنثى' : 'ذكر') + ' · ' + esc(PKG[c.package] || c.package || '') +
         (c.end_date ? ' · ينتهي ' + esc(c.end_date) + ' (' + (left < 0 ? 'منتهي' : 'باقي ' + left + ' يوم') + ')' : '') + (c.goal ? ' · ' + esc(c.goal) : '') + '</div></div>' +
-        '<div class="row" style="flex:none;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm" id="ed">تعديل</button><button class="btn sm" id="pw">كلمة مرور جديدة</button><button class="btn sm" id="rs" style="color:#ff6b6b;border-color:rgba(255,107,107,.45)">تصفير التقدم</button>' + (c.phone ? '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(c.phone) + '">واتساب</a>' : '') + '</div></div></div>' +
+        '<div class="row" style="flex:none;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm gold" target="_blank" rel="noopener" href="../?as=' + esc(c.user_id) + '" title="بيفتح التطبيق متل ما بيشوفه المشترك، بدون ما ينحفظ شي">👁️ شوف تطبيقه</a><button class="btn sm" id="ed">تعديل</button><button class="btn sm" id="pw">كلمة مرور جديدة</button><button class="btn sm" id="rs" style="color:#ff6b6b;border-color:rgba(255,107,107,.45)">تصفير التقدم</button>' + (c.phone ? '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(c.phone) + '">واتساب</a>' : '') + '</div></div></div>' +
         '<div class="sub-tabs">' + [['training', 'التدريب'], ['nutrition', 'التغذية'], ['progress', 'المتابعة'], ['photos', 'الصور'], ['notes', 'ملاحظاتي']].map(function (t) {
           return '<a class="chip' + (sub === t[0] ? ' on' : '') + '" style="text-decoration:none;color:inherit" href="#client/' + uid + '/' + t[0] + '">' + t[1] + '</a>';
         }).join('') + '</div><div id="sub"><div class="spinner"></div></div>';
@@ -539,7 +539,6 @@
         var day = P.data.days[+sel.getAttribute('data-d')], cx = day.cx || (day.cx = {});
         if (sel.value && !cx.note && day.cardio) cx.note = day.cardio; /* keep the old text as the note */
         cx.type = sel.value; if (!sel.value) delete day.cx; dirty = true; draw(); }; });
-      $$('[data-hbn]', host).forEach(function (inp) { inp.addEventListener('change', function () { draw(); }); });
       $$('select.spd', host).forEach(function (sel) { sel.onchange = function () { var x = P.data.supps[+sel.getAttribute('data-i')]; x.days = sel.value; if (sel.value !== 'split') { delete x.rest_when; delete x.rest_t; } dirty = true; draw(); }; });
       $$('[data-act]', host).forEach(function (b) { b.onclick = function () { act(b.getAttribute('data-act'), b); }; });
       $('#sv').onclick = save;
@@ -566,7 +565,7 @@
       else if (a === 'meal-del') { if (!confirm('حذف الوجبة؟')) return; D.meals.splice(i, 1); }
       else if (a === 'add-supp') { D.supps = D.supps || []; D.supps.push({ name: '', dose: '', when: '', t: '', days: 'all', note: '' }); }
       else if (a === 'sp-up' && i > 0) swap(D.supps, i, i - 1);
-      else if (a === 'add-hb') { D.habits = D.habits || []; D.habits.push(b.getAttribute('data-kind') === 'quit' ? { name: 'الدخان', kind: 'quit', unit: 'سيجارة', base: '', from: G.today(), every: '14', drop: '', goal: '0', pack: '', per_pack: '20', tip: '' } : { name: '', kind: 'build', tip: '' }); }
+      else if (a === 'add-hb') { D.habits = D.habits || []; D.habits.push(b.getAttribute('data-kind') === 'quit' ? { name: 'يوم بدون دخان', kind: 'quit', tip: '' } : { name: '', kind: 'build', tip: '' }); }
       else if (a === 'hb-del') { if (!confirm('حذف العادة؟ تسجيلات المشترك القديمة بتضل محفوظة.')) return; D.habits.splice(i, 1); if (!D.habits.length) delete D.habits; }
       else if (a === 'sp-del') { if (!confirm('حذف المكمل؟')) return; D.supps.splice(i, 1); if (!D.supps.length) delete D.supps; }
       draw();
@@ -644,30 +643,16 @@
     });
     return h + '<button class="btn block" data-act="add-supp">+ مكمل</button></div>';
   }
-  /* habits (George 2026-12-18): 1 to 3 per client. build = tick each day; quit = daily count, target drops by `drop` every `every` days from `from` until `goal` */
-  function hbPlan(x) {
-    var base = +x.base || 0, goal = +x.goal || 0, drop = +x.drop || 0, every = +x.every || 14;
-    if (!base) return 'اكتب العدد الحالي باليوم لتطلع خطة النزول.';
-    if (!drop) return 'الهدف ثابت: ' + base + ' أو أقل باليوم.';
-    var out = [], v = base, d = x.from || G.today(), k = 0;
-    while (k < 12) { out.push(v + ' (' + d.slice(5) + ')'); if (v <= goal) break; v = Math.max(goal, v - drop); d = G.addDays(d, every); k++; }
-    return 'خطة النزول: ' + out.join(' ← ');
-  }
+  /* habits (George 2026-12-18, simplified the same day): 1 to 3 per client, plain daily ✓ (no counts, no prices) */
   function habitsEd(D) {
     var L = D.habits || [];
-    var h = '<div class="card" style="margin-top:12px"><b>🎯 تتبع العادات</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">من 1 لـ3 عادات بس. بتطلع للمشترك بتبويب «تقدّمي» مع عدّاد الأيام، وبتنضاف للتشيك الأسبوعي.</div>';
+    var h = '<div class="card" style="margin-top:12px"><b>🎯 تتبع العادات</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">من 1 لـ3 عادات بس. المشترك بيعلّم ✓ كل يوم بتبويب «تقدّمي» وبيشوف عدّاد الأيام، وبتنضاف للتشيك الأسبوعي.</div>';
     L.forEach(function (x, i) {
       var k = 'habits.' + i + '.', q = x.kind === 'quit';
       h += '<div class="meal-ed"><div class="row" style="margin-bottom:6px"><span class="pill ' + (q ? 'r' : 'g') + '" style="flex:0 0 auto">' + (q ? 'بدو يتركها' : 'بدو يبنيها') + '</span>' +
-        '<input class="input" placeholder="' + (q ? 'الدخان' : 'نمت قبل الساعة 1') + '" data-k="' + k + 'name" value="' + esc(x.name || '') + '">' +
-        '<button class="btn sm danger" style="flex:none" data-act="hb-del" data-i="' + i + '">✕</button></div>';
-      if (q) {
-        var f = function (n, lb, ph, w) { return '<label style="flex:' + (w || 1) + '"><span class="muted" style="font-size:11px">' + lb + '</span><input class="input" data-hbn="1" ' + (n === 'from' ? 'type="date" dir="ltr"' : 'inputmode="numeric"') + ' placeholder="' + ph + '" data-k="' + k + n + '" value="' + esc(x[n] || '') + '"></label>'; };
-        h += '<div class="row" style="margin-bottom:6px;flex-wrap:wrap">' + f('base', 'العدد هلق باليوم', '15') + f('drop', 'بينزل كل مرة بـ', '3') + f('every', 'كل كم يوم', '14') + f('goal', 'الهدف الأخير', '0') + f('from', 'من تاريخ', '', 1.4) + '</div>' +
-          '<div class="row" style="margin-bottom:6px"><label style="flex:2"><span class="muted" style="font-size:11px">الوحدة</span><input class="input" data-k="' + k + 'unit" value="' + esc(x.unit || '') + '" placeholder="سيجارة"></label>' + f('pack', 'سعر الباكيت (ل.س)', 'لحساب التوفير', 2) + f('per_pack', 'بالباكيت كم وحدة', '20') + '</div>' +
-          '<div class="gold" style="font-size:12.5px;margin-bottom:6px">' + esc(hbPlan(x)) + '</div>';
-      }
-      h += '<input class="input" placeholder="نصيحة «يوم صعب؟» (اختياري، بدونها بتطلع نصايح جاهزة)" data-k="' + k + 'tip" value="' + esc(x.tip || '') + '"></div>';
+        '<input class="input" placeholder="' + (q ? 'يوم بدون دخان' : 'نمت قبل الساعة 1') + '" data-k="' + k + 'name" value="' + esc(x.name || '') + '">' +
+        '<button class="btn sm danger" style="flex:none" data-act="hb-del" data-i="' + i + '">✕</button></div>' +
+        '<input class="input" placeholder="نصيحة «يوم صعب؟» (اختياري' + (q ? '، بدونها بتطلع نصايح جاهزة' : '') + ')" data-k="' + k + 'tip" value="' + esc(x.tip || '') + '"></div>';
     });
     if (L.length < 3) h += '<div class="row"><button class="btn" data-act="add-hb" data-kind="build">+ عادة يبنيها</button><button class="btn" data-act="add-hb" data-kind="quit">+ عادة يتركها (دخان…)</button></div>';
     return h + '</div>';
@@ -984,22 +969,14 @@
     var t = G.today(), h = '<div class="card"><b>🎯 العادات (آخر 14 يوم)</b>';
     L.forEach(function (x, i) {
       if (!String(x.name || '').trim()) return;
-      var q = x.kind === 'quit', cells = '', sum = 0, k = 0;
+      var cells = '', ok = 0;
       for (var j = 13; j >= 0; j--) {
-        var d = G.addDays(t, -j), v = (by[d] && by[d].habits) ? by[d].habits[i] : undefined, has = v != null && v !== '' && v !== false;
-        var tg = q ? hbTarget(x, d) : 0, ok = q ? has && +v <= tg : v === true;
-        if (q && has) { sum += +v; k++; }
-        cells += '<div title="' + d + (q ? ' · الهدف ' + tg : '') + '" style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:5px;background:' + (ok ? 'rgba(47,210,122,.25)' : has ? 'rgba(255,91,91,.25)' : '#1c1c1c') + '">' + (q ? (has ? +v : '·') : ok ? '✓' : '·') + '</div>';
+        var d = G.addDays(t, -j), on = !!(by[d] && by[d].habits && by[d].habits[i] === true); if (on) ok++;
+        cells += '<div title="' + d + '" style="flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:5px;background:' + (on ? 'rgba(47,210,122,.25)' : '#1c1c1c') + '">' + (on ? '✓' : '·') + '</div>';
       }
-      h += '<div style="margin-top:10px"><b style="font-size:14px">' + esc(x.name) + '</b> <span class="muted" style="font-size:12.5px">' + (q ? 'هدف اليوم ' + hbTarget(x, t) + (k ? ' · المعدل ' + (Math.round(sum / k * 10) / 10) : '') : '') + '</span>' +
-        '<div style="display:flex;gap:2px;direction:ltr;margin-top:4px">' + cells + '</div></div>';
+      h += '<div style="margin-top:10px"><b style="font-size:14px">' + esc(x.name) + '</b> <span class="muted" style="font-size:12.5px">التزم ' + ok + ' من 14 يوم</span><div style="display:flex;gap:2px;direction:ltr;margin-top:4px">' + cells + '</div></div>';
     });
-    return h + '<div class="muted" style="font-size:12px;margin-top:6px">الأخضر ضمن الهدف، الأحمر فوقه، الرمادي ما سجّل.</div></div>';
-  }
-  function hbTarget(x, day) {
-    var base = +x.base || 0, goal = +x.goal || 0, drop = +x.drop || 0, every = +x.every || 14;
-    if (!x.from || !drop || day < x.from) return base;
-    return Math.max(goal, base - drop * Math.floor(G.diffDays(x.from, day) / every));
+    return h + '</div>';
   }
   function spark(ws) {
     if (ws.length < 2) return '';

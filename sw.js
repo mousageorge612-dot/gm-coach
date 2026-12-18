@@ -1,6 +1,6 @@
 /* GM Coach service worker: app shell network-first, fonts/images cache-first, API never cached. */
-var V = 'gmc-v35', IMG = 'gmc-img-v1';
-var SHELL = ['./', 'index.html', 'assets/styles.css?v=4', 'assets/core.js?v=4', 'assets/app.js?v=32', 'assets/app2.css?v=5', 'assets/foods.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
+var V = 'gmc-v38', IMG = 'gmc-img-v1';
+var SHELL = ['./', 'index.html', 'assets/styles.css?v=4', 'assets/core.js?v=4', 'assets/app.js?v=35', 'assets/app2.css?v=7', 'assets/foods.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
   'assets/fonts/cairo-arabic-400-normal.woff2', 'assets/fonts/cairo-arabic-700-normal.woff2', 'assets/fonts/cairo-arabic-900-normal.woff2', 'assets/fonts/sf-sports-night.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
