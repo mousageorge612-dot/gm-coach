@@ -357,6 +357,13 @@
     return { trained: tr, planned: trainingDaysIn(from, t), food: food.length ? Math.round(food.reduce(function (a, b) { return a + b; }, 0) / food.length) : null,
       water: water, wavg: wl.length ? Math.round(wl.reduce(function (a, b) { return a + b; }, 0) / wl.length * 10) / 10 : null, wdays: wl.length, wtg: tg, logged: logs, prs: prs, off: off, w1: w1, w0: w0, streak: streak() };
   }
+  function habitsWeekLines() {
+    return habitsOn().map(function (o) {
+      var w = hWeek(o);
+      if (o.x.kind === 'quit') return o.x.name + ': ' + (w.avg === null ? 'ما انسجل هالأسبوع' : 'معدل ' + w.avg + ' ' + (o.x.unit || 'سيجارة') + ' باليوم (الهدف ' + hTarget(o.x, G.today()) + ' أو أقل)، ضمن الهدف ' + w.ok + ' من 7 أيام');
+      return o.x.name + ': ' + w.ok + ' من 7 أيام';
+    });
+  }
   function weekCard(sunday) {
     var w = weekStats();
     var h = '<div class="card"><div class="row"><b>أسبوعك (آخر 7 أيام)</b>' + (sunday ? '<span class="pill y" style="flex:0 0 auto">يوم التشيك الأسبوعي</span>' : '') + '</div><div class="wk">' +
@@ -396,7 +403,7 @@
         var w2 = weekStats();
         var msg = ['📋 التشيك الأسبوعي — ' + D.me.name, 'التمارين: ' + w2.trained + (w2.planned ? ' من ' + w2.planned : ''), w2.food !== null ? 'التزام الأكل: ' + w2.food + '%' : '', (w2.wavg === null ? 'المي: ما انسجلت هالأسبوع' : 'المي: معدل ' + w2.wavg + ' لتر باليوم من هدف ' + w2.wtg + ' (سجّلت ' + w2.wdays + ' أيام، وصلت الهدف ' + w2.water + ' منهن)'),
           w2.w1 ? 'متوسط الوزن: ' + (Math.round(w2.w1 * 10) / 10) + ' كغ' + (w2.w0 ? ' (' + fmtDiff(w2.w1 - w2.w0) + ')' : '') : '', c.waist ? 'الخصر: ' + c.waist + ' سم' : '',
-          w2.off ? 'أكل برّا النظام: ' + w2.off + ' مرة' : '', w2.prs ? 'أرقام قياسية: ' + w2.prs : ''].concat(WQ.map(L))
+          w2.off ? 'أكل برّا النظام: ' + w2.off + ' مرة' : '', w2.prs ? 'أرقام قياسية: ' + w2.prs : ''].concat(habitsWeekLines()).concat(WQ.map(L))
           .concat([wq.win ? 'أحسن شي: ' + wq.win : '', wq.hard ? 'أصعب شي: ' + wq.hard : '', wq.q ? 'سؤال: ' + wq.q : '']).filter(Boolean).join('\n');
         G.closeSheet(); render();
         window.open(waLink(msg), '_blank');
@@ -825,6 +832,61 @@
     return '<div class="card"><div class="row"><b>💊 مكملاتي اليوم</b><span class="pill ' + (done === L.length ? 'g' : 'y') + '" style="flex:0 0 auto">' + done + ' / ' + L.length + '</span></div>' +
       L.map(function (e) { return suppRow(e, !!tk[e.i]); }).join('') + '<div class="muted" style="font-size:12px;margin-top:6px">علّم ✓ لما تاخده، وما بيوصلك تذكير فيه.</div></div>';
   }
+  /* ---------- habits (George 2026-12-18): nutrition data.habits = [{name, kind build|quit, unit, base, from, every, drop, goal, pack, per_pack, tip}]
+     build = yes/no each day; quit = a daily count with a target that drops by `drop` every `every` days from `from` (base -> goal).
+     check-in: habits[i] = true (build done) or a number (quit count). ---------- */
+  var HTIPS = ['اشرب كاسة مي باردة وتنفّس بعمق 10 مرات، الرغبة بتخف خلال 3 إلى 5 دقايق.', 'قوم اتمشّى 5 دقايق أو اعمل 20 سكوات، الحركة بتكسر الرغبة.', 'غيّر المكان يلي بتدخّن فيه عادة، وشغّل إيدك بشي تاني.', 'تذكّر ليش بلّشت: لياقتك ونفسك بالتمرين عم يتحسّنوا كل يوم.', 'علكة أو حبة مكسرات بتساعد بلحظة الرغبة.'];
+  function habitsAll() { return (D.nutrition && D.nutrition.data && D.nutrition.data.habits) || []; }
+  function habitsOn() { var o = []; habitsAll().forEach(function (x, i) { if (x && String(x.name || '').trim()) o.push({ x: x, i: i }); }); return o; }
+  function hTarget(x, day) {
+    var base = +x.base || 0, goal = +x.goal || 0, drop = +x.drop || 0, every = +x.every || 14;
+    if (!x.from || !drop || day < x.from) return base;
+    return Math.max(goal, base - drop * Math.floor(G.diffDays(x.from, day) / every));
+  }
+  function hVal(i, day) { var c = D.checkins[day]; return c && c.habits ? c.habits[i] : undefined; }
+  function hHas(v) { return v != null && v !== '' && v !== false; }
+  function hOk(h, day) { var v = hVal(h.i, day); return h.x.kind === 'quit' ? hHas(v) && +v <= hTarget(h.x, day) : v === true; }
+  function hStreak(h) { var t = G.today(), d = hOk(h, t) ? t : G.addDays(t, -1), n = 0; while (n < 400 && hOk(h, d)) { n++; d = G.addDays(d, -1); } return n; }
+  function hPer(x) { var p = +String(x.pack || '').replace(/[^\d.]/g, ''); return p > 0 ? p / (+x.per_pack || 20) : 0; }
+  function hSaved(h) {
+    var per = hPer(h.x); if (!per) return 0;
+    var t = G.today(), from = t.slice(0, 8) + '01', s = 0; if (h.x.from && h.x.from > from) from = h.x.from;
+    for (var d = from; d <= t; d = G.addDays(d, 1)) { var v = hVal(h.i, d); if (hHas(v)) s += Math.max(0, (+h.x.base || 0) - v) * per; }
+    return Math.round(s);
+  }
+  function hWeek(h) {
+    var t = G.today(), ok = 0, sum = 0, k = 0;
+    for (var d = G.addDays(t, -6); d <= t; d = G.addDays(d, 1)) { if (hOk(h, d)) ok++; var v = hVal(h.i, d); if (h.x.kind === 'quit' && hHas(v)) { sum += +v; k++; } }
+    return { ok: ok, avg: k ? Math.round(sum / k * 10) / 10 : null, logged: k };
+  }
+  function habitsCard() {
+    var L = habitsOn(); if (!L.length) return '';
+    var day = ckD(), td = G.today();
+    var h = '<div class="card"><div class="row"><b>🎯 عاداتي</b><span class="muted" style="font-size:12px;flex:0 0 auto">' + (day === td ? 'اليوم' : day) + '</span></div>';
+    L.forEach(function (o) {
+      var x = o.x, v = hVal(o.i, day), st = hStreak(o), dots = '';
+      for (var k = 6; k >= 0; k--) { var d = G.addDays(td, -k); dots += '<i title="' + d + '" style="flex:1;height:8px;border-radius:3px;background:' + (hOk(o, d) ? 'var(--green)' : hHas(hVal(o.i, d)) ? 'var(--red)' : '#262626') + '"></i>'; }
+      h += '<div class="hbrow">';
+      if (x.kind === 'quit') {
+        var tg = hTarget(x, day), has = hHas(v), n = has ? +v : 0, unit = x.unit || 'سيجارة', sv = hSaved(o);
+        h += '<div class="row"><b>' + esc(x.name) + '</b><span class="pill ' + (!has ? 'y' : n <= tg ? 'g' : 'r') + '" style="flex:0 0 auto">' + (tg === 0 ? 'هدفك: صفر' : 'هدفك: ' + tg + ' أو أقل') + '</span></div>' +
+          '<div class="hbq"><button class="btn" data-hq="' + o.i + '" data-v="1" aria-label="زيد">+</button><div><b style="font-size:30px">' + (has ? n : '–') + '</b><div class="muted" style="font-size:12px">' + esc(unit) + (day === td ? ' اليوم' : '') + '</div></div><button class="btn" data-hq="' + o.i + '" data-v="-1" aria-label="نقّص">−</button></div>' +
+          (!has ? '<button class="btn sm block" data-hq="' + o.i + '" data-v="0">ولا وحدة اليوم ✓</button>' : n === 0 ? '<div class="green" style="font-size:13px;text-align:center">يوم بلا ' + esc(unit) + ' 💪 برافو</div>' : n > tg ? '<div class="muted" style="font-size:13px;text-align:center">زدت عن الهدف اليوم. مو مشكلة يوم واحد، المهم ما يصيروا يومين ورا بعض.</div>' : '') +
+          '<div class="muted" style="font-size:12.5px;margin-top:6px">🔥 ' + st + ' يوم ورا بعض ضمن الهدف' + (sv ? ' · 💰 وفّرت هالشهر <b class="gold" style="unicode-bidi:isolate">' + sv.toLocaleString('en') + ' ل.س</b>' : '') + '</div>';
+      } else {
+        var on = v === true;
+        h += '<div class="row"><div><b>' + esc(x.name) + '</b><div class="muted" style="font-size:12.5px">🔥 ' + st + ' يوم ورا بعض</div></div><button class="check' + (on ? ' on' : '') + '" data-hb="' + o.i + '" aria-label="عملتها">' + (on ? '✓' : '') + '</button></div>';
+      }
+      h += '<div style="display:flex;gap:3px;direction:ltr;margin-top:8px">' + dots + '</div>' +
+        (x.kind === 'quit' || String(x.tip || '').trim() ? '<button class="btn sm ghost" style="margin-top:8px" data-htip="' + o.i + '">يوم صعب؟ 🤝</button>' : '') + '</div>';
+    });
+    return h + '<div class="muted" style="font-size:12px;margin-top:6px">كل مربع يوم من آخر 7 أيام. الأخضر يعني التزمت.</div></div>';
+  }
+  function habitTip(i) {
+    var x = habitsAll()[i] || {}, own = String(x.tip || '').trim(), tips = own ? [own] : HTIPS;
+    G.sheet('<div class="h2">يوم صعب؟ 🤝</div>' + tips.map(function (t) { return '<div class="card" style="font-size:14.5px">' + esc(t) + '</div>'; }).join('') +
+      '<p class="muted" style="font-size:13px">الرغبة بتجي متل الموجة وبتروح. وإذا زلّيت ولا يهمك، المهم ترجع بكرا. وإذا بدك تحكي مع الكوتش ابعتله على واتساب.</p>');
+  }
   function foodView() {
     var n = D.nutrition && D.nutrition.data;
     if (!n || !(n.meals || []).length) return '<div class="empty">خطتك الغذائية رح تنزل هون قريباً.</div>' + (n ? suppCard(D.checkins[G.today()] || {}, false) : '') + kcalCard(D.checkins[G.today()] || {}, false);
@@ -927,6 +989,7 @@
     /* daily weight/waist removed from the progress tab (George 2026-11-30); weight stays in the weekly check-in */
     h += '<label class="field"><span>ملاحظة للكوتش</span><textarea class="input" id="ck-note" rows="2">' + esc(c.note || '') + '</textarea></label>' +
       '<button class="btn gold block" id="ck-save">حفظ</button><div class="muted" style="font-size:12px;text-align:center;margin-top:6px">كل شي بينحفظ لحالو، الزر للتأكيد بس.</div></div>';
+    h += habitsCard();
     h += weekCard(new Date().getDay() === 0);
     var dots = '';
     for (var i = 13; i >= 0; i--) { var d = G.addDays(t, -i), x = D.checkins[d]; dots += '<i title="' + d + '" style="width:18px;height:18px;border-radius:5px;display:block;background:' + (x && logged(d) ? score(x) >= 75 ? 'var(--green)' : score(x) >= 50 ? 'var(--gold)' : 'var(--red)' : '#222') + '"></i>'; }
@@ -1071,6 +1134,19 @@
         recalcFood(c); saveCheckin(t, true); render();
       };
     });
+    $$('[data-hb]').forEach(function (b) {
+      b.onclick = function () { var c = ckC(), i = b.getAttribute('data-hb'); c.habits = c.habits || {}; if (c.habits[i] === true) delete c.habits[i]; else c.habits[i] = true; saveCheckin(ckD(), true); render(); };
+    });
+    $$('[data-hq]').forEach(function (b) {
+      b.onclick = function () {
+        var c = ckC(), i = b.getAttribute('data-hq'), dv = +b.getAttribute('data-v'); c.habits = c.habits || {};
+        var cur = c.habits[i]; cur = cur == null || cur === '' || cur === false ? null : +cur;
+        if (dv === 0) c.habits[i] = 0; else if (cur === null) c.habits[i] = dv > 0 ? 1 : 0; else c.habits[i] = Math.max(0, cur + dv);
+        if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+        saveCheckin(ckD(), true); render();
+      };
+    });
+    $$('[data-htip]').forEach(function (b) { b.onclick = function () { habitTip(+b.getAttribute('data-htip')); }; });
     $$('[data-supp]').forEach(function (b) {
       b.onclick = function () { var c = todayC(), i = b.getAttribute('data-supp'); c.supps = c.supps || {}; if (c.supps[i]) delete c.supps[i]; else c.supps[i] = true; saveCheckin(G.today(), true); render(); };
     });
