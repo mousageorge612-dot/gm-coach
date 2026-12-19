@@ -558,6 +558,9 @@
       else if (a === 'it-up' && i > 0) swap(D.days[d].items, i, i - 1);
       else if (a === 'it-down' && i < D.days[d].items.length - 1) swap(D.days[d].items, i, i + 1);
       else if (a === 'it-del') D.days[d].items.splice(i, 1);
+      else if (a === 'fb-on') D.fb = { match: [], team: [], varies: true };
+      else if (a === 'fb-off') { if (!confirm('إيقاف وضع كرة القدم؟ تسجيلات اللاعب بتضل محفوظة.')) return; delete D.fb; }
+      else if (a === 'fb-wd') { var fk = b.getAttribute('data-f'), fw = +b.getAttribute('data-w'), fa = D.fb[fk] = D.fb[fk] || [], fi = fa.indexOf(fw); if (fi >= 0) fa.splice(fi, 1); else fa.push(fw); fa.sort(); D.fb.varies = !(D.fb.match || []).length; }
       else if (a === 'add-meal') { D.meals = D.meals || []; D.meals.push({ time: '', title: 'وجبة ' + (D.meals.length + 1), kcal: '', items: '', alts: '' }); }
       else if (a === 'meal-up' && i > 0) swap(D.meals, i, i - 1);
       else if (a === 'meal-down' && i < D.meals.length - 1) swap(D.meals, i, i + 1);
@@ -605,8 +608,17 @@
         cardioEd(day, d) + '<input class="input" style="margin-top:6px" placeholder="ملاحظة لليوم" data-k="days.' + d + '.notes" value="' + esc(day.notes || '') + '"></div>';
     });
     h += '<button class="btn block" data-act="add-day">+ يوم تمرين</button>' +
-      '<label class="field" style="margin-top:12px"><span>ملاحظات عامة للخطة</span><textarea class="input" data-k="notes">' + esc(D.notes || '') + '</textarea></label>';
+      '<label class="field" style="margin-top:12px"><span>ملاحظات عامة للخطة</span><textarea class="input" data-k="notes">' + esc(D.notes || '') + '</textarea></label>' + fbEd(D);
     return h;
+  }
+  /* football mode (George 2026-12-19): data.fb turns on the player's match-week card, readiness and training load in the client app */
+  function fbEd(D) {
+    var f = D.fb;
+    if (!f) return '<div class="card" style="margin-top:12px"><b>⚽ وضع لاعب كرة القدم</b><p class="muted" style="font-size:13px;margin:4px 0 8px">للاعبين بس: بيضيف عند المشترك أسبوع المباراة (قبلها وبعدها)، الجاهزية اليومية، وحِمل التمرين.</p><button class="btn sm gold" data-act="fb-on">فعّل وضع كرة القدم</button></div>';
+    var wds = function (key) { return '<div class="wds">' + [1, 2, 3, 4, 5, 6, 0].map(function (w) { return '<button data-act="fb-wd" data-f="' + key + '" data-w="' + w + '" class="' + ((f[key] || []).indexOf(w) >= 0 ? 'on' : '') + '">' + G.WD[w] + '</button>'; }).join('') + '</div>'; };
+    return '<div class="card" style="margin-top:12px;border-color:rgba(255,184,0,.5)"><div class="row"><b>⚽ وضع لاعب كرة القدم (مفعّل)</b><button class="btn sm danger" style="flex:none" data-act="fb-off">إيقاف</button></div>' +
+      '<div class="muted" style="font-size:12.5px;margin:8px 0 4px">يوم المباراة الثابت (فاضي = متغير، اللاعب بيحدده من التطبيق)</div>' + wds('match') +
+      '<div class="muted" style="font-size:12.5px;margin:10px 0 4px">أيام تمرين الفريق</div>' + wds('team') + '</div>';
   }
   function nutritionHtml(D) {
     D.meals = D.meals || [];
@@ -624,7 +636,9 @@
         '<div class="row" style="flex:none;gap:4px"><button class="btn sm" data-act="meal-up" data-i="' + i + '">↑</button><button class="btn sm" data-act="meal-down" data-i="' + i + '">↓</button><button class="btn sm" data-act="meal-copy" data-i="' + i + '">نسخ</button><button class="btn sm danger" data-act="meal-del" data-i="' + i + '">✕</button></div></div>' +
         '<div class="grid2"><textarea class="input" placeholder="المكونات (كل سطر عنصر)" data-k="meals.' + i + '.items">' + esc(m.items || '') + '</textarea><textarea class="input" placeholder="البدائل" data-k="meals.' + i + '.alts">' + esc(m.alts || '') + '</textarea></div></div>';
     });
-    h += '<button class="btn block" data-act="add-meal">+ وجبة</button>' + suppEd(D) + habitsEd(D) + '<label class="field" style="margin-top:12px"><span>قواعد وملاحظات</span><textarea class="input" rows="5" data-k="rules">' + esc(D.rules || '') + '</textarea></label>';
+    h += '<button class="btn block" data-act="add-meal">+ وجبة</button>' + suppEd(D) + habitsEd(D) + '<label class="field" style="margin-top:12px"><span>قواعد وملاحظات</span><textarea class="input" rows="5" data-k="rules">' + esc(D.rules || '') + '</textarea></label>' +
+      '<details class="card" style="margin-top:12px"' + (D.fbn ? ' open' : '') + '><summary style="cursor:pointer"><b>⚽ أكل أيام المباراة</b> <span class="muted" style="font-size:12.5px">(للاعبين، بيطلع بكرت اليوم عند المشترك)</span></summary>' +
+      [['md', 'يوم المباراة'], ['md1', 'قبل المباراة بيوم'], ['post', 'بعد المباراة بيوم']].map(function (x) { return '<label class="field" style="margin-top:8px"><span>' + x[1] + '</span><textarea class="input" rows="2" data-k="fbn.' + x[0] + '">' + esc((D.fbn && D.fbn[x[0]]) || '') + '</textarea></label>'; }).join('') + '</details>';
     return h;
   }
   /* supplement plan (George 2026-12-17): each supplement + dose + when, shown to the client with a tick and a reminder push at t (24h) */
@@ -949,7 +963,7 @@
       S.rest('coach_programs', 'select=data&kind=eq.nutrition&client_id=eq.' + c.user_id)]).then(function (r) {
       var ck = r[0] || [], logs = r[1] || [];
       var ws = ck.filter(function (x) { return parseFloat(x.data.weight); }).map(function (x) { return [x.day, parseFloat(x.data.weight)]; }).reverse();
-      var h = habitsProg(r[2], ck) + '<div class="card"><b>الوزن</b>' + (ws.length ? ' <span class="muted">' + ws[0][1] + ' ← ' + ws[ws.length - 1][1] + ' كغ</span>' + spark(ws) : '<p class="muted">ما سجّل وزن لسا.</p>') + '</div>';
+      var h = fbProg(ck) + habitsProg(r[2], ck) + '<div class="card"><b>الوزن</b>' + (ws.length ? ' <span class="muted">' + ws[0][1] + ' ← ' + ws[ws.length - 1][1] + ' كغ</span>' + spark(ws) : '<p class="muted">ما سجّل وزن لسا.</p>') + '</div>';
       h += '<div class="card" style="overflow-x:auto"><b>التشيكات اليومية</b>' + (ck.length ? '<table class="t"><tr><th>اليوم</th><th>تمرين</th><th>كارديو</th><th>أكل</th><th>نوم</th><th>مي</th><th>طاقة</th><th>وزن</th><th>ملاحظة</th></tr>' + ck.map(function (x) {
         var d = x.data || {};
         return '<tr><td dir="ltr">' + esc(x.day.slice(5)) + '</td><td>' + esc((LBL.train[d.train] || '-')) + '</td><td>' + esc((LBL.cardio[d.cardio] || '-') + (d.cardio === 'yes' && d.cardio_min ? ' ' + d.cardio_min + ' د' : '')) + '</td><td>' + esc(d.food ? d.food + '%' : '-') + '</td><td>' + esc(d.sleep ? d.sleep + ' س' : '-') + '</td><td>' + esc(d.water ? d.water + ' ل' : '-') + '</td><td>' + esc(LBL.energy[d.energy] || '-') + '</td><td>' + esc(d.weight || '-') + '</td><td style="text-align:right">' + esc(d.note || '') + '</td></tr>';
@@ -962,6 +976,21 @@
       }).join('') : '<p class="muted">ما سجّل أوزان لسا.</p>') + '</div>';
       $('#sub').innerHTML = h;
     }).catch(fail);
+  }
+  /* football (2026-12-19): readiness (4 questions 1-5) + session load (minutes x RPE) the player logs from his Today screen */
+  function fbProg(ck) {
+    var by = {}; ck.forEach(function (x) { if (x.data && x.data.fb) by[x.day] = x.data.fb; });
+    if (!Object.keys(by).length) return '';
+    var t = G.today(), LK = { match: 'مباراة', team: 'فريق', gym: 'جيم', field: 'ملعب' };
+    var ld = function (d) { return ((by[d] || {}).load || []).reduce(function (a, x) { return a + gN(x.min) * gN(x.rpe); }, 0); };
+    var rs = function (d) { var r = (by[d] || {}).rd; if (!r || !r.sl || !r.so || !r.fa || !r.mo) return null; return Math.round((+r.sl + +r.so + +r.fa + +r.mo) / 20 * 100); };
+    var wk = [3, 2, 1, 0].map(function (k) { var s = 0; for (var j = 0; j < 7; j++) s += ld(G.addDays(t, -7 * k - j)); return s; });
+    var prev = (wk[0] + wk[1] + wk[2]) / 3, ratio = prev ? Math.round(wk[3] / prev * 100) : null;
+    var rows = ''; for (var j = 0; j < 14; j++) { var d = G.addDays(t, -j), f = by[d]; if (!f) continue; var sc = rs(d);
+      rows += '<tr><td dir="ltr">' + esc(d.slice(5)) + '</td><td>' + (f.md ? '⚽' : '') + '</td><td>' + (sc == null ? '-' : '<b style="color:' + (sc >= 75 ? '#22c55e' : sc >= 50 ? '#ffb800' : '#ef4444') + '">' + sc + '%</b>') + '</td><td style="text-align:right">' + ((f.load || []).map(function (x) { return esc((LK[x.k] || x.k) + ' ' + gN(x.min) + 'د×' + gN(x.rpe)); }).join('، ') || '-') + '</td><td>' + (ld(d) || '-') + '</td></tr>'; }
+    return '<div class="card" style="overflow-x:auto"><b>⚽ الجاهزية والحِمل</b><div class="muted" style="font-size:13px;margin-top:4px">الحِمل الأسبوعي (آخر 4 أسابيع): <b dir="ltr">' + wk.join(' · ') + '</b>' +
+      (ratio != null ? ' · هالأسبوع <b style="color:' + (ratio > 150 ? '#ef4444' : ratio > 130 ? '#f59e0b' : '#22c55e') + '">' + ratio + '%</b> من معدله' + (ratio > 130 ? ' ⚠️' : '') : '') + '</div>' +
+      (rows ? '<table class="t"><tr><th>اليوم</th><th>مباراة</th><th>الجاهزية</th><th>الجلسات</th><th>الحِمل</th></tr>' + rows + '</table>' : '') + '</div>';
   }
   function habitsProg(pr, ck) {
     var n = pr && pr[0] && pr[0].data, L = (n && n.habits) || []; if (!L.length) return '';

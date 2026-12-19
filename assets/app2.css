@@ -71,3 +71,17 @@
 .pring-c span{font-size:10px;color:#cfcfcf;margin-top:1px}
 .pring-l{display:flex;flex-direction:column;gap:1px;margin-top:3px;font-size:10.5px;color:#bdbdbd;white-space:nowrap}
 .pring-l i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px;vertical-align:middle}
+/* football mode (2026-12-19) */
+.fbc{border-color:rgba(255,184,0,.45)}
+.fbsec{border-top:1px solid #262626;margin-top:12px;padding-top:10px}
+.rdq{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13.5px}
+.rdq>span{flex:1;min-width:0}
+.rdv{display:flex;gap:5px;direction:ltr}
+.rdv button{width:34px;height:34px;border-radius:10px;border:1px solid #333;background:#0d0d0d;color:#ddd;font:inherit;font-weight:800;font-size:14px;cursor:pointer;padding:0}
+.rdv button.on{background:var(--gold);border-color:var(--gold);color:#000}
+.ldr{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;padding:6px 0;border-bottom:1px dashed #262626}
+.ldw{display:flex;gap:8px;align-items:flex-end;margin-top:10px;direction:ltr}
+.ldw div{flex:1;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.ldw i{display:block;width:100%;max-width:46px;border-radius:6px 6px 2px 2px}
+.ldw b{font-size:13px}.ldw span{font-size:10.5px;color:#9a9a9a}
+.mdl{display:flex;flex-wrap:wrap;gap:6px}.mdl .chip{margin:0}
