@@ -1207,5 +1207,12 @@
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.a && D && !wTimer) refresh(); });
   window.GMB = { render: function () { render(); } };   // native side can ask for a redraw
+  /* 2026-12-19 (George, iPhone): after typing (keyboard closes) iOS sometimes leaves the fixed tab bar floating in the
+     middle of the screen. Nudge the page once the keyboard closes so Safari re-anchors fixed elements to the bottom. */
+  (function () {
+    var fix = function () { setTimeout(function () { window.scrollTo(window.scrollX, window.scrollY); var t = document.querySelector('.tabs'); if (t) { t.style.bottom = '1px'; requestAnimationFrame(function () { t.style.bottom = ''; }); } }, 60); };
+    document.addEventListener('focusout', function (e) { var g = e.target && e.target.tagName; if (g === 'INPUT' || g === 'TEXTAREA' || g === 'SELECT') fix(); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (window.visualViewport.height >= window.innerHeight - 4) fix(); });
+  })();
   boot();
 })();
