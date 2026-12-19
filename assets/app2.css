@@ -62,3 +62,12 @@
 /* coach preview bar (2026-12-18) */
 .pvbar{position:sticky;top:0;z-index:50;background:#ffb800;color:#000;font-size:13px;padding:8px 12px;text-align:center;line-height:1.5}
 .pvbar a{color:#000;font-weight:700;margin-inline-start:6px}
+/* protein ring on «سعرات اليوم» (George 2026-12-19) */
+.pring{position:relative;flex:0 0 auto;width:96px;text-align:center}
+.pring svg{display:block;margin:0 auto}
+.pring-c{position:absolute;top:0;left:0;right:0;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.pring-c b{font-size:19px;font-weight:900}
+.pring-c small{font-size:10px;color:#9a9a9a}
+.pring-c span{font-size:10px;color:#cfcfcf;margin-top:1px}
+.pring-l{display:flex;flex-direction:column;gap:1px;margin-top:3px;font-size:10.5px;color:#bdbdbd;white-space:nowrap}
+.pring-l i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px;vertical-align:middle}

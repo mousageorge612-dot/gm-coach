@@ -319,7 +319,7 @@
         }).then(function (j) {
           clearInterval(tick);
           if (!j || j.error) throw new Error((j && j.error) || 'x');
-          res = { desc: j.title || text || 'وجبة', items: j.items || [], min: Math.round(j.kcal_min), max: Math.round(j.kcal_max), p: j.protein, c: j.carbs, f: j.fat, note: j.note, src: photo ? 'ai-photo' : 'ai-text' };
+          res = { desc: j.title || text || 'وجبة', items: j.items || [], min: Math.round(j.kcal_min), max: Math.round(j.kcal_max), p: j.protein, pa: j.protein_animal, c: j.carbs, f: j.fat, note: j.note, src: photo ? 'ai-photo' : 'ai-text' };
           draw();
         }).catch(function (e) {
           clearInterval(tick); gob.disabled = false; gob.textContent = 'جرّب مرة تانية';
@@ -332,6 +332,7 @@
       var bk = $('#op-back', b); if (bk) bk.onclick = function () { res = null; draw(); };
       var sv = $('#op-save', b); if (sv) sv.onclick = function () {
         var c = todayC(), it = { desc: res.desc, min: res.min, max: res.max, p: res.p || 0, c: res.c || 0, f: res.f || 0, src: res.src, at: new Date().toISOString().slice(11, 16) };
+        if (res.pa != null && res.p) it.pa = Math.round(Math.min(res.p, +res.pa || 0));
         if (forI !== '') { it.for = forI; c.meals = c.meals || {}; c.meals[forI] = 'rep'; }
         c.offplan = offList(c).concat([it]); recalcFood(c);
         saveCheckin(G.today(), true); G.closeSheet(); G.toast(forI !== '' ? 'انسجلت بدل الوجبة ✓' : 'انسجلت ✓ كمّل عادي بالوجبة الجاية'); render();
@@ -770,6 +771,44 @@
     if (/تنشيف|خسار|نزول|تنزيل|حرق|cut|loss/i.test(g)) return 'cut';
     return 'maint';
   }
+  /* ---------- protein ring (George 2026-12-19): how much of today's protein target is closed, animal vs plant.
+     Target = nutrition data.p (g). A ticked plan meal counts its share of the plan protein (meal kcal / plan kcal x p),
+     unless the meal has pa / pp (grams) set; the animal/plant split comes from the meal's foods (keyword weights).
+     Photo / off-plan meals use their own estimate (o.p, and o.pa = animal grams when the AI gives it). ---------- */
+  var PROT_A = [[/دجاج|فروج|صدر|شيش|طاووق|شاورما/, 30], [/لحم|لحمة|كفتة|كباب|ستيك|سجق|مرتديلا|بسطرمة/, 25], [/تونة|تونا|سمك|سردين|سلمون|قريدس/, 25], [/بيض|بيضة|بيضات|أومليت|اومليت|عجة/, 12],
+    [/بروتين|ISO|whey|واي/i, 24], [/لبنة/, 6], [/لبن(?!ة)|زبادي|سكير|يوناني|شنينة|عيران/, 10], [/حليب/, 8], [/جبن|عكاوي|حلوم|قريش|شلل|موزاريلا/, 8]];
+  var PROT_P = [[/خبز|رغيف|توست|صمون|كعك|منقوش/, 6], [/شوفان/, 5], [/برغل|فريكة|رز|أرز|معكرونة|باستا|شعيرية/, 4], [/عدس|مجدرة|شوربة عدس/, 9], [/حمص|فلافل|مسبحة|قضامة|فتة/, 7],
+    [/فول/, 9], [/فاصولي|لوبي|بازلاء|بازيلا/, 7], [/لوز|جوز|مكسرات|كاجو|فستق|بزر/, 5], [/بطاطا|بطاطس/, 3], [/كينوا|صويا|توفو/, 10]];
+  function animalShare(txt) {
+    var a = 0, b = 0, t = String(txt || '');
+    PROT_A.forEach(function (r) { if (r[0].test(t)) a += r[1]; }); PROT_P.forEach(function (r) { if (r[0].test(t)) b += r[1]; });
+    return a + b ? a / (a + b) : 0.5;
+  }
+  function protToday(c, n) {
+    var plan = num(n.kcal), P = num(n.p), r = replacedSet(c), A = 0, V = 0;
+    ((n && n.meals) || []).forEach(function (m, i) {
+      if (!(c.meals && c.meals[i]) || r[i]) return;
+      if (m.pa != null || m.pp != null) { A += num(m.pa); V += num(m.pp); return; }
+      var g = plan ? P * num(m.kcal) / plan : 0, sh = animalShare((m.title || '') + ' ' + (m.items || ''));
+      A += g * sh; V += g * (1 - sh);
+    });
+    offList(c).forEach(function (o) {
+      var g = +o.p || 0; if (!g) return;
+      var a = o.pa != null ? Math.min(g, +o.pa || 0) : g * animalShare(o.desc);
+      A += a; V += g - a;
+    });
+    return { a: Math.round(A), v: Math.round(V), t: P };
+  }
+  function protRing(c, n) {
+    var q = protToday(c, n); if (!q.t) return '';
+    var R = 34, C = 2 * Math.PI * R, tot = q.a + q.v, fa = Math.min(1, q.a / q.t), fv = Math.min(1 - fa, q.v / q.t);
+    var arc = function (f, off, col) { return f > 0 ? '<circle cx="42" cy="42" r="' + R + '" fill="none" stroke="' + col + '" stroke-width="9" stroke-dasharray="' + (f * C).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-off * C).toFixed(1) + '" transform="rotate(-90 42 42)"/>' : ''; };
+    var done = tot >= q.t * 0.95;
+    return '<div class="pring"><svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="' + R + '" fill="none" stroke="#262626" stroke-width="9"/>' +
+      arc(fa, 0, 'var(--gold)') + arc(fv, fa, 'var(--green,#22c55e)') + '</svg>' +
+      '<div class="pring-c"><b dir="ltr">' + tot + '</b><small>من ' + q.t + 'غ</small><span>' + (done ? 'بروتين ✓' : 'بروتين') + '</span></div>' +
+      '<div class="pring-l"><span><i style="background:var(--gold)"></i>حيواني ' + q.a + 'غ</span><span><i style="background:var(--green,#22c55e)"></i>نباتي ' + q.v + 'غ</span></div></div>';
+  }
   function energyCard(c) {
     var n = D.nutrition && D.nutrition.data; if (!n) return '';
     var plan = num(n.kcal); if (!plan) return '';
@@ -800,12 +839,15 @@
     else if (tot <= maint) msg = 'زدت عن هدفك بحوالي ' + (-left) + '، بس لسا تحت الثبات' + (goal === 'maint' ? '.' : '، يعني اليوم كمان فيه عجز. خلي باقي اليوم خفيف 💪');
     else msg = 'صرت فوق الثبات بحوالي ' + d + '، يعني اليوم ما في عجز. عادي، بكرا ارجع عالخطة.';
     var st = d < -50 ? '<span style="color:var(--green,#22c55e)">عجز ~' + (-d) + '</span>' : d > 50 ? '<span style="color:#f59e0b">فائض ~' + d + '</span>' : '<span class="gold">ثبات</span>';
-    return '<div class="card"><div class="row"><b>سعرات اليوم</b><span style="font-size:13px">' + st + '</span></div>' +
-      '<div style="font-size:28px;font-weight:900;margin:4px 0 2px">' + tot + ' <small class="muted" style="font-size:13px;font-weight:400">من ' + plan + ' سعرة' + (off ? ' (منها ~' + Math.round(off) + ' مصوّرة أو برّا النظام)' : '') + '</small></div>' +
+    var pr = protRing(c, n), pleft = '';
+    if (pr) { var q = protToday(c, n), pl = q.t - q.a - q.v; pleft = pl > 5 ? ' باقيلك تقريباً <b>' + pl + 'غ</b> بروتين.' : ' وسكّرت البروتين ✓'; }
+    return '<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;justify-content:space-between"><div style="flex:1;min-width:0">' +
+      '<div class="row"><b>سعرات اليوم</b><span style="font-size:13px">' + st + '</span></div>' +
+      '<div style="font-size:28px;font-weight:900;margin:4px 0 2px">' + tot + ' <small class="muted" style="font-size:13px;font-weight:400">من ' + plan + ' سعرة' + (off ? ' (منها ~' + Math.round(off) + ' مصوّرة أو برّا النظام)' : '') + '</small></div></div>' + pr + '</div>' +
       '<div style="position:relative;height:72px;direction:ltr;margin-top:6px"><div style="position:absolute;top:22px;left:0;right:0;height:12px;border-radius:99px;background:#262626;overflow:hidden">' +
       '<i style="display:block;height:100%;width:' + P(tot) + '%;background:' + col + ';border-radius:99px;transition:width .4s"></i></div>' +
       marks + tgt + '</div>' +
-      '<div style="font-size:13.5px;margin-top:4px">' + msg + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · إنت هلق ' + zone + ' · الأرقام تقريبية' + (n.maint ? '' : '، الحدود تقدير') + '.</div></div>';
+      '<div style="font-size:13.5px;margin-top:4px">' + msg + pleft + '</div><div class="muted" style="font-size:11.5px;margin-top:4px">هدفك: ' + GOALN[goal] + ' · إنت هلق ' + zone + ' · الأرقام تقريبية' + (n.maint ? '' : '، الحدود تقدير') + '.</div></div>';
   }
   /* ---------- supplement plan (George 2026-12-17): nutrition data.supps = [{name, dose, when, t (24h reminder), days all|train|split, rest_when, rest_t, note}]
      ticks in today's check-in: supps[i] = true. The coach-push "supps" run reminds at t, grouped by time, and skips ticked ones. ---------- */
