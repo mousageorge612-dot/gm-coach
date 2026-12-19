@@ -177,6 +177,7 @@
         '<button class="lnk" id="pv-x" aria-label="سكّر" style="flex:0 0 auto;font-size:18px">✕</button></div>' +
         '<div class="row" style="gap:8px;margin-top:10px">' + pn.map(function (k) { return '<button class="btn gold" data-pv="' + k + '">' + (k === 'nutrition' ? (both ? 'شوف أكلي' : 'شوف شو تغيّر') : (both ? 'شوف تمريني' : 'شوف شو تغيّر')) + '</button>'; }).join('') + '</div></div>';
     }
+    h += fbCard();
     if (missedTwiceRisk()) h += '<div class="card warnc"><b>فوّتت مبارح، لا تفوّت اليوم كمان 💪</b><div class="muted" style="font-size:13px;margin-top:2px">يوم واحد غلطة، يومين بيصيروا عادة. سجّل أي شي اليوم، حتى لو بسيط.</div></div>';
 
     // workout
@@ -518,7 +519,7 @@
     }).join('') + '</div>';
     var d = ds[dayIdx];
     h += '<div class="dayhead">' + (d.title_en ? '<div class="en">' + esc(d.title_en) + '</div>' : '') + '<div class="h1">' + esc(d.title || '') + '</div>' +
-      (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px">' + esc(d.notes) + '</div>' : '') + '</div>';
+      (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px;white-space:pre-line">' + esc(d.notes) + '</div>' : '') + '</div>';
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
     h += cardioCard(d);
@@ -963,6 +964,123 @@
   }
   function lines(t) { var a = String(t || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); return a.length ? '<ul>' + a.map(function (s) { return '<li>' + esc(s.replace(/^[-•]\s*/, '')) + '</li>'; }).join('') + '</ul>' : ''; }
 
+  /* ---------- football mode (George 2026-12-19): only when the training plan has data.fb = {match:[weekdays], team:[weekdays], varies}.
+     Per day in the check-in: fb = {md: true|false (this day is / is not a match, overrides the weekday), rd: {sl,so,fa,mo} 1-5 (5 = best),
+     load: [{k: match|team|gym|field, min, rpe 1-10}]}. Day type from the nearest match: md, md1 (day before), post (day after), md2, team. ---------- */
+  function FB() { return (D.training && D.training.data && D.training.data.fb) || null; }
+  function fbOf(day) { var c = D.checkins[day]; return (c && c.fb) || {}; }
+  function fbSet(day) { var c = (D.checkins[day] = D.checkins[day] || {}); return (c.fb = c.fb || {}); }
+  function isMatch(day) {
+    var o = fbOf(day), f = FB(); if (o.md === true) return true; if (o.md === false) return false;
+    return !!(f && (f.match || []).indexOf(G.parseD(day).getDay()) >= 0);
+  }
+  function fbType(day) {
+    if (isMatch(day)) return 'md';
+    if (isMatch(G.addDays(day, 1))) return 'md1';
+    if (isMatch(G.addDays(day, -1))) return 'post';
+    if (isMatch(G.addDays(day, 2))) return 'md2';
+    var f = FB(); if (f && (f.team || []).indexOf(G.parseD(day).getDay()) >= 0) return 'team';
+    return '';
+  }
+  function nextMatch() { var t = G.today(); for (var k = 0; k < 15; k++) { var d = G.addDays(t, k); if (isMatch(d)) return d; } return null; }
+  var FBT = { md: ['⚽', 'يوم مباراة'], md1: ['⏳', 'قبل المباراة بيوم'], post: ['🧊', 'بعد المباراة بيوم'], md2: ['📅', 'قبل المباراة بيومين'], team: ['👟', 'عندك تمرين فريق'], '': ['📋', 'يوم عادي'] };
+  var FBTIP = {
+    md: 'لا جيم اليوم. وجبة رئيسية قبل المباراة بـ 3 ساعات، وموزة أو تمرات قبلها بساعة، ومي منيح. بعد المباراة سجّل الدقايق وقديش كانت صعبة.',
+    md1: 'يوم خفيف: إذا عندك جيم اليوم اعمل نص الجولات، بلا نط وبلا وصول للفشل، أو أجّله. زيد كارب ونام بكّير.',
+    post: 'يوم استشفاء: مشي خفيف وإطالة، بلا جيم تقيل. بروتين بكل وجبة واشرب مي منيح.',
+    md2: 'آخر يوم مناسب لجيم قوي أو حصة ملعب قبل المباراة.',
+    team: 'إذا عندك جيم كمان اليوم، خليه بعيد عن تمرين الفريق 3 ساعات أو أكتر، أو بعده بيوم.',
+    '': 'يوم مناسب للجيم أو لحصة الملعب.'
+  };
+  var RDQ = [['sl', 'النوم مبارح', ['سيء كتير', 'ممتاز']], ['so', 'الشد العضلي', ['مشدود كتير', 'ما في شد']], ['fa', 'الطاقة', ['تعبان كتير', 'فل']], ['mo', 'المزاج', ['سيء', 'ممتاز']]];
+  var LDK = { match: 'مباراة', team: 'تمرين فريق', gym: 'جيم', field: 'ملعب / ركض' };
+  function rdScore(rd) { if (!rd) return null; var n = 0, s = 0; RDQ.forEach(function (q) { if (rd[q[0]]) { n++; s += +rd[q[0]]; } }); return n === RDQ.length ? Math.round(s / (n * 5) * 100) : null; }
+  function dayLoad(day) { return (fbOf(day).load || []).reduce(function (a, x) { return a + (N(x.min) * N(x.rpe)); }, 0); }
+  function sumLoad(from, to) { var s = 0, d = from; for (var k = 0; k < 60 && d <= to; k++) { s += dayLoad(d); d = G.addDays(d, 1); } return s; }
+  function fbDay(d) { var p = G.parseD(d), k = G.diffDays(G.today(), d); return k === 0 ? 'اليوم' : k === 1 ? 'بكرا' : G.WD[p.getDay()] + ' ' + p.getDate() + '/' + (p.getMonth() + 1); }
+  function fbCard() {
+    if (!FB()) return '';
+    var t = G.today(), ty = fbType(t), o = fbOf(t), nm = nextMatch(), rd = o.rd || {}, sc = rdScore(rd), ld = o.load || [];
+    var fbn = D.nutrition && D.nutrition.data && D.nutrition.data.fbn, ntip = fbn && (ty === 'md' ? fbn.md : ty === 'md1' ? fbn.md1 : ty === 'post' ? fbn.post : '');
+    var gymToday = days().length && todayIdx() >= 0 && o.postpone == null && (D.checkins[t] || {}).postpone == null;
+    var h = '<div class="card fbc"><div class="row" style="align-items:flex-start"><div><div class="muted" style="font-size:12.5px">⚽ وضع لاعب كرة القدم</div><b style="font-size:17px">' + FBT[ty][0] + ' ' + FBT[ty][1] + '</b></div>' +
+      '<button class="btn sm" style="flex:0 0 auto" id="fb-md">' + (nm ? '📅 ' + (nm === t ? 'المباراة اليوم' : 'المباراة ' + fbDay(nm)) : '📅 حدّد مباراتك') + '</button></div>' +
+      '<div class="muted" style="font-size:13.5px;margin-top:6px">' + FBTIP[ty] + '</div>' +
+      ((ty === 'md' || ty === 'md1') && gymToday ? '<div class="warnc" style="margin-top:8px;padding:8px 10px;border-radius:10px;font-size:13px"><b>عندك جيم اليوم و' + (ty === 'md' ? 'مباراة' : 'المباراة بكرا') + '.</b> ' + (ty === 'md' ? 'لا تعمل الجيم، أجّله.' : 'خففه للنص أو أجّله لبعد المباراة.') + '</div>' : '') +
+      (ntip ? '<div style="font-size:13px;margin-top:6px">🍽️ ' + esc(ntip) + '</div>' : '');
+    /* readiness */
+    h += '<div class="fbsec"><div class="row"><b>جاهزيتك اليوم</b>' + (sc != null ? '<span class="pill ' + (sc >= 75 ? 'g' : sc >= 50 ? 'y' : 'r') + '" style="flex:0 0 auto">' + sc + '%</span>' : '<span class="muted" style="font-size:12px">4 أسئلة سريعة</span>') + '</div>' +
+      RDQ.map(function (q) {
+        return '<div class="rdq"><span>' + q[1] + '</span><div class="rdv">' + [1, 2, 3, 4, 5].map(function (v) { return '<button class="' + (+rd[q[0]] === v ? 'on' : '') + '" data-rd="' + q[0] + '" data-v="' + v + '" aria-label="' + q[1] + ' ' + v + '">' + v + '</button>'; }).join('') + '</div></div>';
+      }).join('') + '<div class="muted" style="font-size:11.5px;display:flex;justify-content:space-between"><span>1 = سيء</span><span>5 = ممتاز</span></div>' +
+      (sc != null ? '<div style="font-size:13.5px;margin-top:6px">' + (sc >= 75 ? 'جاهز 💪 اشتغل عالخطة متل ما هي.' : sc >= 50 ? 'متوسط: اعمل الخطة، بس بلا ما توصل للفشل.' : 'جسمك تعبان اليوم: خفف للنص أو بدّل بمشي وإطالة، وإذا استمر خبّرني.') + '</div>' : '') + '</div>';
+    /* load */
+    var tl = dayLoad(t);
+    h += '<div class="fbsec"><div class="row"><b>حِمل اليوم</b>' + (tl ? '<span class="pill" style="flex:0 0 auto">الحِمل ' + tl + '</span>' : '') + '</div>' +
+      (ld.length ? ld.map(function (x, i) { return '<div class="ldr"><span>' + esc(LDK[x.k] || x.k) + ' · ' + N(x.min) + ' د · صعوبة ' + N(x.rpe) + '/10</span><button class="lnk" data-ldel="' + i + '" aria-label="حذف">✕</button></div>'; }).join('') :
+        '<div class="muted" style="font-size:13px">بعد كل تمرين أو مباراة سجّل كم دقيقة وقديش كانت صعبة. هيك منعرف إذا الحِمل زايد عليك قبل ما تتصاوب.</div>') +
+      '<button class="btn block" style="margin-top:8px" id="fb-ld">+ سجّل جلسة (مباراة، تمرين، جيم، ملعب)</button></div>';
+    return h + '</div>';
+  }
+  function matchSheet() {
+    var t = G.today(), f = FB() || {};
+    var list = []; for (var k = 0; k < 14; k++) list.push(G.addDays(t, k));
+    G.sheet('<div class="h2">إمتى مباراتك؟</div><p class="muted" style="font-size:13px;margin:0 0 10px">علّم أيام المباريات بالأسبوعين الجايين. التطبيق بيرتّبلك اليوم يلي قبلها وبعدها.' + ((f.match || []).length ? ' (يوم مبارياتك الثابت: ' + f.match.map(function (w) { return G.WD[w]; }).join(' و') + ')' : '') + '</p>' +
+      '<div class="mdl">' + list.map(function (d) { return '<button class="chip' + (isMatch(d) ? ' on' : '') + '" data-mdd="' + d + '">' + fbDay(d) + '</button>'; }).join('') + '</div>' +
+      '<button class="btn gold block" style="margin-top:12px" data-close>تمام</button>', function (b) {
+      $$('[data-mdd]', b).forEach(function (x) {
+        x.onclick = function () {
+          var d = x.getAttribute('data-mdd'), on = !isMatch(d), o = fbSet(d), wd = (f.match || []).indexOf(G.parseD(d).getDay()) >= 0;
+          if (on === wd) delete o.md; else o.md = on;
+          x.classList.toggle('on', on); saveCheckin(d, true); render();
+        };
+      });
+    });
+  }
+  function loadSheet() {
+    var st = { k: '', min: 0, rpe: 0 }, t = G.today();
+    var rpeL = ['', 'خفيف كتير', 'خفيف', 'سهل', 'متوسط', 'متوسط', 'صعب', 'صعب', 'صعب كتير', 'تقريباً أقصى شي', 'أقصى شي'];
+    G.sheet('<div class="h2">سجّل جلسة</div>' +
+      '<b>شو كانت؟</b><div class="chips" style="flex-wrap:wrap;margin:6px 0 12px">' + Object.keys(LDK).map(function (k) { return '<button class="chip" data-lk="' + k + '">' + LDK[k] + '</button>'; }).join('') + '</div>' +
+      '<b>كم دقيقة؟</b><div class="chips" style="flex-wrap:wrap;margin:6px 0 6px">' + [30, 45, 60, 75, 90, 120].map(function (m) { return '<button class="chip" data-lm="' + m + '">' + m + '</button>'; }).join('') + '</div>' +
+      '<input class="input" id="lmin" type="number" inputmode="numeric" placeholder="أو اكتب الدقايق" style="margin-bottom:12px">' +
+      '<b>قديش كانت صعبة؟ (1-10)</b><div class="rdv" style="margin:6px 0 2px">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (v) { return '<button data-lr="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+      '<div class="muted" id="lrl" style="font-size:12.5px;min-height:18px"></div>' +
+      '<button class="btn gold block" style="margin-top:12px" id="lsv">حفظ</button>', function (b) {
+      var pick = function (sel, attr, key, num_) { $$(sel, b).forEach(function (x) { x.onclick = function () { st[key] = num_ ? +x.getAttribute(attr) : x.getAttribute(attr); $$(sel, b).forEach(function (y) { y.classList.toggle('on', y === x); }); if (key === 'min') $('#lmin', b).value = ''; if (key === 'rpe') $('#lrl', b).textContent = rpeL[st.rpe]; }; }); };
+      pick('[data-lk]', 'data-lk', 'k'); pick('[data-lm]', 'data-lm', 'min', 1); pick('[data-lr]', 'data-lr', 'rpe', 1);
+      $('#lmin', b).oninput = function () { st.min = N(this.value); $$('[data-lm]', b).forEach(function (y) { y.classList.remove('on'); }); };
+      $('#lsv', b).onclick = function () {
+        if (!st.k) return G.toast('اختار شو كانت الجلسة'); if (!st.min) return G.toast('كم دقيقة؟'); if (!st.rpe) return G.toast('قديش كانت صعبة؟');
+        var o = fbSet(t); o.load = o.load || []; o.load.push({ k: st.k, min: st.min, rpe: st.rpe });
+        if (st.k === 'match') o.md = true;
+        saveCheckin(t, true); G.closeSheet(); G.toast('انسجّلت ✓'); render();
+      };
+    });
+  }
+  function fbLoadCard() {
+    if (!FB()) return '';
+    var t = G.today(), wk = [], i;
+    for (i = 3; i >= 0; i--) { var to = G.addDays(t, -7 * i); wk.push(sumLoad(G.addDays(to, -6), to)); }
+    /* average only the past weeks since the player started logging, so the first weeks don't look like a spike */
+    var acute = wk[3], f0 = wk.findIndex(function (x) { return x > 0; }), past = f0 >= 0 && f0 < 3 ? wk.slice(f0, 3) : [], any = f0 >= 0;
+    var prev = past.length ? past.reduce(function (a, b) { return a + b; }, 0) / past.length : 0;
+    var max = Math.max.apply(null, wk.concat([1]));
+    var h = '<div class="card"><b>حِمل التمرين الأسبوعي ⚽</b>';
+    if (!any) return h + '<div class="muted" style="font-size:13px;margin-top:4px">سجّل كل تمرين ومباراة من «اليوم» (الدقايق وقديش كانت صعبة)، وهون بيطلعلك حِملك كل أسبوع ومتى لازم تخفف.</div></div>';
+    h += '<div class="ldw">' + wk.map(function (v, k) { return '<div><i style="height:' + Math.max(4, Math.round(v / max * 70)) + 'px;background:' + (k === 3 ? 'var(--gold)' : '#555') + '"></i><b>' + v + '</b><span>' + ['قبل 3 أسابيع', 'قبل أسبوعين', 'الأسبوع الماضي', 'هالأسبوع'][k] + '</span></div>'; }).join('') + '</div>';
+    var r = prev > 0 ? acute / prev : null, msg;
+    if (r == null || past.length < 2) msg = 'كمّل سجّل أسبوعين كمان لنقدر نقارن حِملك بالعادي.';
+    else if (r > 1.5) msg = '<b style="color:var(--red,#ef4444)">الحِمل طالع كتير فجأة (' + Math.round(r * 100) + '% من العادي).</b> هاد أكبر سبب للإصابات: خفف الجيم هالأسبوع ونام منيح.';
+    else if (r > 1.3) msg = '<b style="color:#f59e0b">الحِمل أعلى من العادي (' + Math.round(r * 100) + '%).</b> انتبه للاستشفاء ولا تزيد شي هالأسبوع.';
+    else if (r < 0.7) msg = 'الحِمل أقل من العادي هالأسبوع. إذا مو مقصود، ارجع تدريجياً.';
+    else msg = '<b class="green">حِملك متوازن ✓</b> (' + Math.round(r * 100) + '% من معدلك).';
+    var rs = []; for (i = 6; i >= 0; i--) { var s = rdScore(fbOf(G.addDays(t, -i)).rd); if (s != null) rs.push(s); }
+    return h + '<div style="font-size:13.5px;margin-top:8px">' + msg + '</div>' +
+      (rs.length ? '<div class="muted" style="font-size:12.5px;margin-top:6px">متوسط جاهزيتك آخر 7 أيام: <b>' + Math.round(rs.reduce(function (a, b) { return a + b; }, 0) / rs.length) + '%</b></div>' : '') +
+      '<div class="muted" style="font-size:11.5px;margin-top:4px">الحِمل = الدقايق × الصعوبة (1-10).</div></div>';
+  }
+
   /* ---------- progress / daily check-in ---------- */
   var CHK = [
     ['train', 'تمرّنت اليوم؟', [['yes', 'نعم'], ['rest', 'يوم راحة'], ['no', 'لا']]],
@@ -1013,6 +1131,7 @@
     /* daily weight/waist removed from the progress tab (George 2026-11-30); weight stays in the weekly check-in */
     h += '<label class="field"><span>ملاحظة للكوتش</span><textarea class="input" id="ck-note" rows="2">' + esc(c.note || '') + '</textarea></label>' +
       '<button class="btn gold block" id="ck-save">حفظ</button><div class="muted" style="font-size:12px;text-align:center;margin-top:6px">كل شي بينحفظ لحالو، الزر للتأكيد بس.</div></div>';
+    h += fbLoadCard();
     h += habitsCard();
     h += weekCard(new Date().getDay() === 0);
     var dots = '';
@@ -1165,6 +1284,10 @@
     $$('[data-supp]').forEach(function (b) {
       b.onclick = function () { var c = todayC(), i = b.getAttribute('data-supp'); c.supps = c.supps || {}; if (c.supps[i]) delete c.supps[i]; else c.supps[i] = true; saveCheckin(G.today(), true); render(); };
     });
+    var fmd = $('#fb-md'); if (fmd) fmd.onclick = matchSheet;
+    var fld = $('#fb-ld'); if (fld) fld.onclick = loadSheet;
+    $$('[data-rd]').forEach(function (b) { b.onclick = function () { var o = fbSet(G.today()); o.rd = o.rd || {}; o.rd[b.getAttribute('data-rd')] = +b.getAttribute('data-v'); saveCheckin(G.today(), true); render(); }; });
+    $$('[data-ldel]').forEach(function (b) { b.onclick = function () { var o = fbSet(G.today()); (o.load || []).splice(+b.getAttribute('data-ldel'), 1); saveCheckin(G.today(), true); render(); }; });
     var opa = $('#op-add'); if (opa) opa.onclick = offplanSheet;
     $$('[data-opdel]').forEach(function (b) { b.onclick = function () { var c = todayC(), di = +b.getAttribute('data-opdel'), o = offList(c)[di]; if (o && o.for != null && o.for !== '' && c.meals && c.meals[o.for] === 'rep') delete c.meals[o.for]; c.offplan = offList(c).filter(function (_, i) { return i !== di; }); recalcFood(c); saveCheckin(G.today(), true); render(); }; });
     var wk = $('#wk-open'); if (wk) wk.onclick = weeklySheet;
