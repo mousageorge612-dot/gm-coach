@@ -317,13 +317,13 @@
   function isPriv(c) { return /^apex/.test(c.package || ''); }
   function isFree(c) { return !!c.is_free || c.package === 'free'; }
   /* ---------- today's private sessions (George 2026-12-02: "who do I have today and at what time") ----------
-     time = coach_clients.pt_time, days = coach_clients.pt_days or, when empty, the training plan days (same logic as gym mode). */
+     time = coach_clients.pt_times[weekday] || pt_time (George 2026-12-20: different hour on some days), days = coach_clients.pt_days or, when empty, the training plan days (same logic as gym mode). */
   var PTD = 0;
   function t12(t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return ''; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h < 12 ? 'ص' : 'م'); }
   function ptCard() {
     var box = $('#ptday'); if (!box) return;
     var t = G.today(), day = G.addDays(t, PTD), wd = G.parseD(day).getDay();
-    Promise.all([S.rest('coach_clients', 'select=user_id,name,package,start_date,end_date,pt_time,pt_days&active=eq.true&package=like.apex*'),
+    Promise.all([S.rest('coach_clients', 'select=user_id,name,package,start_date,end_date,pt_time,pt_days,pt_times&active=eq.true&package=like.apex*'),
       S.rest('coach_programs', 'select=client_id,data&kind=eq.training&client_id=not.is.null'),
       S.rest('coach_checkins', 'select=client_id,day,data&day=gte.' + G.addDays(t, -1))]).then(function (r) {
       if (!$('#ptday')) return;
@@ -335,7 +335,7 @@
         var yd = cks[G.addDays(day, -1)] || {}, movedIn = yd.postpone != null && i >= 0 && i === +yd.postpone && !(cks[day] || {}).useOrig;
         if (!movedIn && (c.pt_days && c.pt_days.length ? c.pt_days.indexOf(wd) < 0 : i < 0)) return null;
         var x = cks[day] || {}, d = gDays(P)[i];
-        return { c: c, i: i, pp: x.postpone != null, done: !!(x.gym || x.train === 'yes'), t: c.pt_time || '', w: d ? (d.title || 'اليوم ' + (i + 1)) + (movedIn ? ' (مأجّل من مبارح)' : '') : '',
+        return { c: c, i: i, pp: x.postpone != null, done: !!(x.gym || x.train === 'yes'), t: (c.pt_times && c.pt_times[wd]) || c.pt_time || '', w: d ? (d.title || 'اليوم ' + (i + 1)) + (movedIn ? ' (مأجّل من مبارح)' : '') : '',
           st: x.gym ? 'تمرّن ✓' : x.postpone != null ? 'تأجّل لبكرا ⏭' : x.train === 'yes' ? 'سجّل تمرين ✓' : '' };
       }).filter(Boolean).sort(function (a, b) { return (a.t || '99').localeCompare(b.t || '99'); });
       var slots = [], by = {};
@@ -417,7 +417,8 @@
       '<div class="grid2"><label class="field"><span>واتساب (مع رمز الدولة)</span><input class="input" name="phone" dir="ltr" inputmode="tel" placeholder="9639..." value="' + esc(c.phone || '') + '"></label>' +
       '<label class="field"><span>الهدف</span><input class="input" name="goal" value="' + esc(c.goal || '') + '"></label></div>' +
       '<div id="ptbox"><div class="grid2"><label class="field"><span>وقت البرايفت</span><input class="input" type="time" name="pt_time" value="' + esc(c.pt_time || '') + '"></label>' +
-        '<div class="field"><span>أيام البرايفت <small class="muted">(فاضي = حسب الخطة)</small></span><div class="chips" style="flex-wrap:wrap;margin:4px 0 0">' + [6, 0, 1, 2, 3, 4, 5].map(function (k) { return '<label class="chip' + ((c.pt_days || []).indexOf(k) >= 0 ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" name="ptd" value="' + k + '" hidden' + ((c.pt_days || []).indexOf(k) >= 0 ? ' checked' : '') + '>' + G.WD[k].replace('ال', '') + '</label>'; }).join('') + '</div></div></div></div>' +
+        '<div class="field"><span>أيام البرايفت <small class="muted">(فاضي = حسب الخطة)</small></span><div class="chips" style="flex-wrap:wrap;margin:4px 0 0">' + [6, 0, 1, 2, 3, 4, 5].map(function (k) { return '<label class="chip' + ((c.pt_days || []).indexOf(k) >= 0 ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" name="ptd" value="' + k + '" hidden' + ((c.pt_days || []).indexOf(k) >= 0 ? ' checked' : '') + '>' + G.WD[k].replace('ال', '') + '</label>'; }).join('') + '</div></div></div>' +
+        '<div class="field"><span>ساعة مختلفة لأيام معيّنة <small class="muted">(فاضي = نفس وقت البرايفت)</small></span><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin-top:4px">' + [6, 0, 1, 2, 3, 4, 5].map(function (k) { var pt = c.pt_times || {}; return '<label style="display:flex;align-items:center;gap:6px;font-size:13px"><span style="min-width:44px">' + G.WD[k].replace('ال', '') + '</span><input class="input" type="time" name="ptt" data-k="' + k + '" value="' + esc(pt[k] || '') + '" style="padding:6px;min-width:0"></label>'; }).join('') + '</div></div></div>' +
       '<label class="field"><span><input type="checkbox" name="is_free"' + (c.is_free ? ' checked' : '') + '> مشترك مجاني (ما بيدفع)</span></label>' +
       (isNew ? '' : '<label class="field"><span><input type="checkbox" name="active"' + (c.active ? ' checked' : '') + '> فعّال</span></label>') +
       '<button class="btn gold block">' + (isNew ? 'إنشاء الحساب' : 'حفظ') + '</button></form>', function (b) {
@@ -430,9 +431,9 @@
       f.onsubmit = function (e) {
         e.preventDefault(); var btn = f.querySelector('button'); btn.disabled = true;
         var v = { name: f.name.value.trim(), gender: f.gender.value, package: f.package.value, start_date: f.start_date.value || null, end_date: f.end_date.value || null, phone: f.phone.value.replace(/\D/g, '') || null, goal: f.goal.value.trim() || null };
-        if (/^apex/.test(v.package)) { var pd = [].filter.call(f.querySelectorAll('[name=ptd]'), function (x) { return x.checked; }).map(function (x) { return +x.value; }); v.pt_time = f.pt_time.value || null; v.pt_days = pd.length ? pd : null; }
-        var p, fr = f.is_free.checked, ptv = { pt_time: v.pt_time, pt_days: v.pt_days };
-        if (isNew) { delete v.pt_time; delete v.pt_days; v.action = 'create_client'; v.username = f.username.value.trim().toLowerCase(); v.password = f.password.value; p = S.fn('coach-admin', v).then(function (r) { var done = function () { creds(v, r.user_id, v.password, r.existed); }; var pb = {}; if (fr) pb.is_free = true; if (ptv.pt_time) pb.pt_time = ptv.pt_time; if (ptv.pt_days) pb.pt_days = ptv.pt_days; return Object.keys(pb).length ? S.rest('coach_clients', 'user_id=eq.' + r.user_id, { method: 'PATCH', body: pb }).then(done, done) : done(); }); }
+        if (/^apex/.test(v.package)) { var pd = [].filter.call(f.querySelectorAll('[name=ptd]'), function (x) { return x.checked; }).map(function (x) { return +x.value; }); v.pt_time = f.pt_time.value || null; v.pt_days = pd.length ? pd : null; var tm = {}; [].forEach.call(f.querySelectorAll('[name=ptt]'), function (x) { if (x.value) tm[x.dataset.k] = x.value; }); v.pt_times = Object.keys(tm).length ? tm : null; }
+        var p, fr = f.is_free.checked, ptv = { pt_time: v.pt_time, pt_days: v.pt_days, pt_times: v.pt_times };
+        if (isNew) { delete v.pt_time; delete v.pt_days; delete v.pt_times; v.action = 'create_client'; v.username = f.username.value.trim().toLowerCase(); v.password = f.password.value; p = S.fn('coach-admin', v).then(function (r) { var done = function () { creds(v, r.user_id, v.password, r.existed); }; var pb = {}; if (fr) pb.is_free = true; if (ptv.pt_time) pb.pt_time = ptv.pt_time; if (ptv.pt_days) pb.pt_days = ptv.pt_days; if (ptv.pt_times) pb.pt_times = ptv.pt_times; return Object.keys(pb).length ? S.rest('coach_clients', 'user_id=eq.' + r.user_id, { method: 'PATCH', body: pb }).then(done, done) : done(); }); }
         else { v.active = f.active.checked; v.is_free = fr; p = S.rest('coach_clients', 'user_id=eq.' + c.user_id, { method: 'PATCH', body: v }).then(function () { G.closeSheet(); route(); }); }
         p.catch(function (er) { btn.disabled = false; G.toast(G.errText(er.body && er.body.error || er)); });
       };
