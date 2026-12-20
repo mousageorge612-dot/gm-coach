@@ -645,7 +645,7 @@
   var SPD = [['all', 'كل يوم'], ['train', 'أيام التمرين بس'], ['split', 'كل يوم، بس بيوم الراحة بوقت تاني']];
   function suppEd(D) {
     var L = D.supps || [];
-    var h = '<div class="card" style="margin-top:12px"><b>💊 خطة المكملات</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">بتطلع للمشترك بتبويب «أكلي» مع ✓، وبيوصله تذكير بالوقت المكتوب (إذا مفعّل الإشعارات). التذكيرات بنفس الوقت بتنجمع بإشعار واحد.</div>';
+    var h = '<div class="card" style="margin-top:12px"><b>💊 خطة المكملات</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">بتطلع للمشترك بتبويب «أكلي» مع ✓، وبيوصله تذكير بالوقت المكتوب (إذا مفعّل الإشعارات). كل مكمل بيوصله إشعار لحالو.</div>';
     L.forEach(function (x, i) {
       var k = 'supps.' + i + '.', dd = x.days || 'all';
       h += '<div class="meal-ed"><div class="row" style="margin-bottom:6px"><input class="input" placeholder="المكمل (كرياتين)" data-k="' + k + 'name" value="' + esc(x.name || '') + '"><input class="input" style="flex:0 0 110px" placeholder="الجرعة (5 غ)" data-k="' + k + 'dose" value="' + esc(x.dose || '') + '">' +
