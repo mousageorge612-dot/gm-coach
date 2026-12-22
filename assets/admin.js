@@ -439,6 +439,39 @@
       };
     });
   }
+  // George 2026-12-22: one-tap renewal. Still active -> the new period starts the day after the current end (start_date kept,
+  // so private/PT lists don't hide the client); expired or no end -> starts today. Also un-archives (active = true).
+  function renewSheet(c) {
+    var t = G.today(), live = c.end_date && c.end_date >= t;
+    var apx = /^apex/.test(c.package || '');
+    var OPTS = [[30, '30 يوم', apx ? c.package : 'm1'], [42, '6 أسابيع', c.package === 'apex_duo' ? 'apex_duo' : 'apex'], [91, '3 شهور', 'm3'], [182, '6 شهور', 'm6']];
+    var pick = null;
+    G.sheet('<div class="h2">تجديد اشتراك ' + esc(String(c.name).split(' ')[0]) + '</div>' +
+      '<div class="muted" style="font-size:13px;margin-bottom:10px">' + (c.end_date ? (live ? 'الاشتراك الحالي بينتهي ' + esc(c.end_date) + '، والتجديد بيبلّش بعده.' : 'الاشتراك انتهى ' + esc(c.end_date) + '، والتجديد بيبلّش من اليوم.') : 'ما في تاريخ انتهاء، التجديد بيبلّش من اليوم.') + '</div>' +
+      '<div class="grid2" id="rnb">' + OPTS.map(function (o, i) { return '<button class="btn" data-i="' + i + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="field" style="margin-top:12px"><span>يبلّش من</span><input class="input" type="date" id="rns" value="' + (live ? c.end_date : t) + '"></label>' +
+      '<div id="rnp" class="muted" style="font-size:13.5px;margin:6px 0 12px">اختار مدة التجديد.</div>' +
+      '<button class="btn gold block" id="rnok" disabled>جدّد</button>', function (b) {
+      var st = $('#rns', b), pv = $('#rnp', b), ok = $('#rnok', b);
+      function end() { return G.addDays(st.value, OPTS[pick][0]); }
+      function show() {
+        [].forEach.call(b.querySelectorAll('#rnb .btn'), function (x) { x.classList.toggle('gold', +x.dataset.i === pick); });
+        if (pick == null || !st.value) return;
+        pv.innerHTML = 'من <b>' + esc(st.value) + '</b> لـ <b class="gold">' + esc(end()) + '</b> (' + OPTS[pick][1] + ')';
+        ok.disabled = false;
+      }
+      [].forEach.call(b.querySelectorAll('#rnb .btn'), function (x) { x.onclick = function () { pick = +x.dataset.i; show(); }; });
+      st.onchange = show;
+      ok.onclick = function () {
+        ok.disabled = true;
+        var v = { end_date: end(), package: OPTS[pick][2], active: true };
+        if (!live) v.start_date = st.value;
+        S.rest('coach_clients', 'user_id=eq.' + c.user_id, { method: 'PATCH', body: v }).then(function () {
+          G.closeSheet(); G.toast('تجدّد ✓ لحد ' + v.end_date); route();
+        }).catch(function (er) { ok.disabled = false; G.toast(G.errText(er.body && er.body.error || er)); });
+      };
+    });
+  }
   function genPw() { var a = 'abcdefghjkmnpqrstuvwxyz23456789', s = ''; for (var i = 0; i < 8; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
   function creds(c, uid, pw, existed) {
     var msg = 'أهلاً ' + String(c.name).split(' ')[0] + ' 💪\nهاد تطبيق خطتك مع الكوتش جورج موسى:\n' + APP_URL + '\n\nاسم المستخدم: ' + c.username + '\nكلمة المرور: ' + pw +
@@ -461,11 +494,12 @@
       var left = c.end_date ? G.diffDays(G.today(), c.end_date) : null;
       $('#main').innerHTML = '<div class="card"><div class="row" style="align-items:flex-start"><div><div class="h1">' + esc(c.name) + '</div><div class="muted" style="font-size:13px"><span dir="ltr">@' + esc(c.username) + '</span> · ' + (c.gender === 'female' ? 'أنثى' : 'ذكر') + ' · ' + esc(PKG[c.package] || c.package || '') +
         (c.end_date ? ' · ينتهي ' + esc(c.end_date) + ' (' + (left < 0 ? 'منتهي' : 'باقي ' + left + ' يوم') + ')' : '') + (c.goal ? ' · ' + esc(c.goal) : '') + '</div></div>' +
-        '<div class="row" style="flex:none;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm gold" target="_blank" rel="noopener" href="../?as=' + esc(c.user_id) + '" title="بيفتح التطبيق متل ما بيشوفه المشترك، بدون ما ينحفظ شي">👁️ شوف تطبيقه</a><button class="btn sm" id="ed">تعديل</button><button class="btn sm" id="pw">كلمة مرور جديدة</button><button class="btn sm" id="rs" style="color:#ff6b6b;border-color:rgba(255,107,107,.45)">تصفير التقدم</button>' + (c.phone ? '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(c.phone) + '">واتساب</a>' : '') + '</div></div></div>' +
+        '<div class="row" style="flex:none;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm gold" target="_blank" rel="noopener" href="../?as=' + esc(c.user_id) + '" title="بيفتح التطبيق متل ما بيشوفه المشترك، بدون ما ينحفظ شي">👁️ شوف تطبيقه</a><button class="btn sm gold" id="rn">🔄 تجديد</button><button class="btn sm" id="ed">تعديل</button><button class="btn sm" id="pw">كلمة مرور جديدة</button><button class="btn sm" id="rs" style="color:#ff6b6b;border-color:rgba(255,107,107,.45)">تصفير التقدم</button>' + (c.phone ? '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(c.phone) + '">واتساب</a>' : '') + '</div></div></div>' +
         '<div class="sub-tabs">' + [['training', 'التدريب'], ['nutrition', 'التغذية'], ['progress', 'المتابعة'], ['photos', 'الصور'], ['notes', 'ملاحظاتي']].map(function (t) {
           return '<a class="chip' + (sub === t[0] ? ' on' : '') + '" style="text-decoration:none;color:inherit" href="#client/' + uid + '/' + t[0] + '">' + t[1] + '</a>';
         }).join('') + '</div><div id="sub"><div class="spinner"></div></div>';
       $('#ed').onclick = function () { clientForm(c); };
+      $('#rn').onclick = function () { renewSheet(c); };
       $('#rs').onclick = function () {
         if (!confirm('تصفير تقدم ' + c.name + '؟\n\nرح ينحذف كل شي سجّله: التشيكات اليومية، الأوزان المسجلة بالتمارين، والوزن والخصر.\nالحساب والخطط بيضلوا متل ما هنن.\n\nهالخطوة ما بتتراجع.')) return;
         var ph = confirm('بدك تحذف صور التقدم تبعه كمان؟\n\nموافق = احذف الصور\nإلغاء = خلّي الصور');
