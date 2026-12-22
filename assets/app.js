@@ -616,7 +616,7 @@
     return '<div class="gs' + (ok ? ' ok' : '') + '" data-k="' + s + '"><span class="gk">' + (s + 1) + '</span>' +
       (timed ? '<input class="input" inputmode="numeric" data-t="' + s + '" value="' + esc(v.t || '') + '" placeholder="' + esc(ph(p.t, 'ثواني')) + '"><span class="muted">ث</span>'
         : '<input class="input" inputmode="decimal" data-w="' + s + '" value="' + esc(v.w || '') + '" placeholder="' + esc(ph(p.w, 'كغ')) + '"><span class="muted">×</span><input class="input" inputmode="numeric" data-r="' + s + '" value="' + esc(v.r || '') + '" placeholder="' + esc(ph(p.r, 'عدّات')) + '">') +
-      '<button class="gok" data-gok aria-label="خلصت الجولة">✓</button></div>';
+      '<button class="gok" data-gok aria-label="خلصت الجولة (اكبس مرة تانية للإلغاء)">✓</button></div>';
   }
   function restSecs(r) {
     r = String(r || ''); var m;
@@ -682,6 +682,13 @@
     $$('input', box).forEach(function (i) { i.onchange = function () { saveSets(id); }; });
     $$('[data-gok]', box).forEach(function (b) { b.onclick = function () {
       var row = b.closest('.gs');
+      // George 2026-12-22: a green ✓ tapped again cancels that set (numbers kept as grey hints, so one more tap brings them back)
+      if (row.classList.contains('ok')) {
+        $$('input', row).forEach(function (inp) { if (inp.value.trim()) inp.placeholder = inp.value.trim(); inp.value = ''; });
+        row.classList.remove('ok'); clearInterval(tmr); cancelBeeps(); var tb = $('#timer'); if (tb) tb.hidden = true;
+        saveSets(id);
+        return G.toast('انلغت الجولة ' + (+row.getAttribute('data-k') + 1));
+      }
       $$('input', row).forEach(function (inp) { if (!inp.value.trim() && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; });
       if (!$$('input', row).some(function (inp) { return inp.value.trim(); })) return G.toast('اكتب الوزن والعدّات أول');
       row.classList.add('ok'); saveSets(id);
@@ -1268,7 +1275,7 @@
       box.insertAdjacentHTML('beforeend', setRow(k, {}, { w: num(ph.w), r: num(ph.r), t: num(ph.t) }, box.getAttribute('data-timed') === '1'));
       bindSets(box); var ni = $('.gs:last-child input', box); if (ni) ni.focus();
     }; });
-    $$('[data-rest]').forEach(function (b) { b.onclick = function () { startTimer(+b.getAttribute('data-rest')); }; });
+    $$('button[data-rest]').forEach(function (b) { b.onclick = function () { startTimer(+b.getAttribute('data-rest')); }; });
     $$('[data-swap]').forEach(function (b) { b.onclick = function () { swapSheet(b.getAttribute('data-swap')); }; });
     $$('[data-meal]').forEach(function (b) {
       b.onclick = function () {
