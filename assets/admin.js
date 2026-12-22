@@ -319,7 +319,8 @@
     if (c.water) { n++; s += Math.min(1, (parseFloat(c.water) || 0) / 3); }
     return n ? Math.round(s / n * 100) : 0;
   }
-  var CF = 'all';
+  var CF = 'all', CQ = ''; // George 2026-12-22: search box + more filters on the clients list
+  function normAr(x) { return String(x || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim(); }
   function isPriv(c) { return /^apex/.test(c.package || ''); }
   function isFree(c) { return !!c.is_free || c.package === 'free'; }
   /* ---------- today's private sessions (George 2026-12-02: "who do I have today and at what time") ----------
@@ -387,7 +388,7 @@
         var adh = Math.round(days7 / 7 * (days7 ? sc / days7 : 0)), left = c.end_date ? G.diffDays(t, c.end_date) : null;
         var gap = lastDay ? G.diffDays(lastDay, t) : 99, lvl = gap >= 3 ? 'alert' : gap >= 2 || (left !== null && left <= 5) ? 'warn' : '';
         if (left !== null && left <= 7) soon++; if (gap >= 2) quiet++; sum += adh;
-        return { c: c, html: '<a class="cl ' + lvl + '" href="#client/' + c.user_id + '"><div><div class="nm">' + esc(c.name) + ' <span class="tg ' + (isPriv(c) ? 'pv' : 'on') + '">' + (isPriv(c) ? 'برايفت' : 'أونلاين') + '</span><span class="tg ' + (isFree(c) ? 'fr' : 'pd') + '">' + (isFree(c) ? 'مجاني' : 'مدفوع') + '</span></div><div class="sub">' + esc(PKG[c.package] || c.package || '') +
+        return { c: c, left: left, gap: gap, html: '<a class="cl ' + lvl + '" href="#client/' + c.user_id + '"><div><div class="nm">' + esc(c.name) + ' <span class="tg ' + (isPriv(c) ? 'pv' : 'on') + '">' + (isPriv(c) ? 'برايفت' : 'أونلاين') + '</span><span class="tg ' + (isFree(c) ? 'fr' : 'pd') + '">' + (isFree(c) ? 'مجاني' : 'مدفوع') + '</span></div><div class="sub">' + esc(PKG[c.package] || c.package || '') +
           (left !== null ? ' · ' + (left < 0 ? '<span class="red">منتهي</span>' : 'باقي ' + left + ' يوم') : '') + ' · ' + (lastDay ? 'آخر تشيك ' + (gap === 0 ? 'اليوم' : 'من ' + gap + ' يوم') : 'ما في تشيكات') + '</div><div class="dots">' + dots + '</div></div>' +
           '<div class="sc ' + (adh >= 75 ? 'green' : adh >= 50 ? 'gold' : 'red') + '">' + adh + '%<small>التزام 7 أيام</small></div></a>' };
       });
@@ -395,16 +396,24 @@
       $('#main').innerHTML = '<div id="ptday"></div><div class="kpis"><div class="kpi"><b>' + act.length + '</b><span>مشترك فعّال</span></div><div class="kpi"><b>' + (act.length ? Math.round(sum / act.length) : 0) + '%</b><span>متوسط الالتزام</span></div>' +
         '<div class="kpi"><b class="gold">' + soon + '</b><span>بينتهي خلال 7 أيام</span></div><div class="kpi"><b class="red">' + quiet + '</b><span>غايب يومين أو أكتر</span></div></div>' +
         '<div class="row" style="margin-bottom:12px"><button class="btn gold" id="add" style="flex:none">+ مشترك جديد</button><span></span></div>' +
-        '<div class="chips" id="cfil"></div><div class="list" id="clist"></div>' +
+        '<input class="input" id="cq" type="search" placeholder="🔍 ابحث بالاسم أو اسم المستخدم" autocomplete="off" style="margin-bottom:10px">' +
+        '<div class="chips" id="cfil" style="flex-wrap:wrap"></div><div class="list" id="clist"></div>' +
         (inactive.length ? '<h3 class="muted" style="margin-top:20px">غير فعّالين</h3><div class="list">' + inactive.map(function (c) { return '<a class="cl" href="#client/' + c.user_id + '"><div class="nm muted">' + esc(c.name) + '</div></a>'; }).join('') + '</div>' : '');
-      var FIL = [['all', 'الكل', function () { return true; }], ['priv', 'برايفت', isPriv], ['online', 'أونلاين', function (c) { return !isPriv(c); }], ['paid', 'مدفوع', function (c) { return !isFree(c); }], ['free', 'مجاني', isFree]];
+      var FIL = [['all', 'الكل', function () { return true; }], ['priv', 'برايفت', isPriv], ['online', 'أونلاين', function (c) { return !isPriv(c); }], ['paid', 'مدفوع', function (c) { return !isFree(c); }], ['free', 'مجاني', isFree],
+        ['soon', 'بينتهي قريباً', function (c, x) { return x.left !== null && x.left <= 7; }], ['quiet', 'غايب يومين+', function (c, x) { return x.gap >= 2; }], ['men', 'شباب', function (c) { return c.gender !== 'female'; }], ['women', 'بنات', function (c) { return c.gender === 'female'; }]];
+      var inactRows = inactive.map(function (c) { return { c: c, left: null, gap: 0, html: '<a class="cl" href="#client/' + c.user_id + '"><div class="nm muted">' + esc(c.name) + ' <span class="muted" style="font-size:12px">(غير فعّال)</span></div></a>' }; });
+      function hit(x) { if (!CQ) return true; var q = normAr(CQ); return normAr(x.c.name).indexOf(q) >= 0 || normAr(x.c.username).indexOf(q) >= 0 || String(x.c.phone || '').indexOf(CQ.replace(/\D/g, '') || '~') >= 0; }
       function draw() {
         var cur = FIL.filter(function (f) { return f[0] === CF; })[0] || FIL[0];
-        $('#cfil').innerHTML = FIL.map(function (f) { return '<button class="chip' + (f[0] === cur[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + ' (' + rows.filter(function (x) { return f[2](x.c); }).length + ')</button>'; }).join('');
-        var vis = rows.filter(function (x) { return cur[2](x.c); });
-        $('#clist').innerHTML = vis.length ? vis.map(function (x) { return x.html; }).join('') : '<div class="empty">' + (rows.length ? 'ما في مشتركين بهالتصنيف.' : 'ما في مشتركين لسا. ضيف أول مشترك.') + '</div>';
+        $('#cfil').innerHTML = FIL.map(function (f) { return '<button class="chip' + (f[0] === cur[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + ' (' + rows.filter(function (x) { return hit(x) && f[2](x.c, x); }).length + ')</button>'; }).join('');
+        var vis = rows.filter(function (x) { return hit(x) && cur[2](x.c, x); });
+        if (CQ) vis = vis.concat(inactRows.filter(hit));
+        $('#clist').innerHTML = vis.length ? vis.map(function (x) { return x.html; }).join('') : '<div class="empty">' + (CQ ? 'ما لقيت حدا بهالاسم.' : rows.length ? 'ما في مشتركين بهالتصنيف.' : 'ما في مشتركين لسا. ضيف أول مشترك.') + '</div>';
         [].forEach.call($('#cfil').querySelectorAll('button'), function (b) { b.onclick = function () { CF = b.getAttribute('data-f'); draw(); }; });
       }
+      var qi = $('#cq'); qi.value = CQ;
+      qi.oninput = function () { CQ = qi.value.trim(); draw(); };
+      qi.onkeydown = function (e) { if (e.key === 'Enter') { var a = $('#clist a.cl'); if (a && $$('#clist a.cl').length === 1) location.hash = a.getAttribute('href'); } };
       draw(); ptCard();
       $('#add').onclick = function () { clientForm(null); };
     }).catch(fail);
