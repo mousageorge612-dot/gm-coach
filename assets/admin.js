@@ -212,7 +212,7 @@
     $$('.gx').forEach(function (box) {
       $$('input', box).forEach(function (inp) { inp.oninput = function () { gQueue(box); }; });
       $$('[data-gok]', box).forEach(function (b) { b.onclick = function () {
-        var row = b.closest('.gs'); $$('input', row).forEach(function (inp) { if (!inp.value.trim() && inp.placeholder && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; });
+        var row = b.closest('.gs'); if (gUndo(box, row)) return; $$('input', row).forEach(function (inp) { if (!inp.value.trim() && inp.placeholder && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; });
         row.classList.add('ok'); gSaveNow(box); gTimer(+box.getAttribute('data-rest'), $('.gnm', box).textContent);
         var nx = row.nextElementSibling && $('input', row.nextElementSibling); if (nx) nx.focus({ preventScroll: true });
       }; });
@@ -233,7 +233,7 @@
   }
   gymRender.bindRow = function (box, row) {
     $$('input', row).forEach(function (inp) { inp.oninput = function () { gQueue(box); }; });
-    $('[data-gok]', row).onclick = function () { $$('input', row).forEach(function (inp) { if (!inp.value.trim() && inp.placeholder && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; }); row.classList.add('ok'); gSaveNow(box); gTimer(+box.getAttribute('data-rest'), $('.gnm', box).textContent); };
+    $('[data-gok]', row).onclick = function () { if (gUndo(box, row)) return; $$('input', row).forEach(function (inp) { if (!inp.value.trim() && inp.placeholder && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; }); row.classList.add('ok'); gSaveNow(box); gTimer(+box.getAttribute('data-rest'), $('.gnm', box).textContent); };
   };
   function gQueue(box) { var st = GYM, k = st.c.user_id + ':' + box.getAttribute('data-ex'); clearTimeout(gymSave[k]); gymSave[k] = setTimeout(function () { gSaveNow(box, true, st); }, 900); }
   function gSaveNow(box, quiet, st) {
@@ -246,6 +246,12 @@
     S.upsert('coach_logs', { client_id: st.c.user_id, day: t, exercise_id: id, sets: sets, updated_at: new Date().toISOString() }, 'client_id,day,exercise_id')
       .then(function () { if (!quiet) G.toast('انحفظ ✓'); }).catch(function () { G.toast('ما انحفظ، تأكد من الإنترنت'); });
     if (!quiet && prev > 0 && now > prev * 1.001 && !st.done[id]) { st.done[id] = 1; setTimeout(function () { G.toast('🏆 رقم قياسي جديد لـ ' + st.c.name.split(' ')[0] + '!'); }, 900); }
+  }
+  // George 2026-12-22: tapping a green ✓ again cancels that set (numbers kept as grey hints)
+  function gUndo(box, row) {
+    if (!row.classList.contains('ok')) return false;
+    $$('input', row).forEach(function (inp) { if (inp.value.trim()) inp.placeholder = inp.value.trim(); inp.value = ''; });
+    row.classList.toggle('ok', false); gSaveNow(box); GYM.tm = null; gTick(); G.toast('انلغت الجولة ' + (+row.getAttribute('data-k') + 1)); return true;
   }
   function gTimer(sec, label) { GYM.tm = { end: Date.now() + sec * 1000, label: label.replace(/^\d+\.\s*/, ''), fired: false }; gTick(); }
   function gTick() {
