@@ -532,7 +532,7 @@
   function exVid(e) { var f = D.me.gender === 'female'; return f ? (e.video_female || e.video_male) : (e.video_male || e.video_female); }
   function exCard(it, i, dayLogs, prs) {
     var e = effEx(it, dayIdx, i), swapped = e.id !== it.ex;
-    var img = exImg(e), vid = exVid(e), logged_ = (dayLogs[e.id] || []).some(function (s) { return s && (s.w || s.r || s.t); });
+    var img = exImg(e), vid = (!swapped && it.video) || exVid(e), logged_ = (dayLogs[e.id] || []).some(function (s) { return s && (s.w || s.r || s.t); });
     var best = bestBefore(e.id, isTimed(it)), pr = prs.indexOf(e.id) >= 0;
     var h = '<div class="ex' + (logged_ ? ' done' : '') + '" data-ex="' + e.id + '">' +
       '<div class="pic">' + (img ? '<img loading="lazy" src="' + esc(img) + '" alt="' + esc(e.name_ar) + '">' : '<span class="no">بدون صورة</span>') + '<span class="num">' + (i + 1) + '</span>' + (pr ? '<span class="prb">🏆 رقم قياسي</span>' : '') + '</div>' +
