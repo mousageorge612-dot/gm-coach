@@ -176,7 +176,7 @@
           var x = sets[d][p[0]]; return x ? '<button class="ph has" data-p="' + esc(x) + '" data-d="' + d + '" data-pose="' + p[0] + '"><span>' + p[1] + '</span></button>' : '<div class="ph"><span>' + p[1] + '</span></div>';
         }).join('') + '</div>';
       }).join('') + '</div>';
-      else if (o.coach) h += '<div class="empty">المشترك ما رفع صور لسا.</div>';
+      else if (o.coach) h += '<div class="empty">المشترك ما رفع صور بعد.</div>';
       el.innerHTML = h;
       $$('[data-p]', el).forEach(function (b) {
         S.blobUrl(PB, b.getAttribute('data-p')).then(function (u) { b.style.backgroundImage = 'url(' + u + ')'; }).catch(function () {});

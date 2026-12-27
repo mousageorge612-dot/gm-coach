@@ -52,7 +52,7 @@
       S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; })
     ]).then(function (r) {
       var me = r[0] && r[0][0];
-      if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق لسا. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
+      if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق بعد. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
       var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [] }; dishRx = null;
       (r[1] || []).forEach(function (p) { n[p.kind] = p; });
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
@@ -288,7 +288,7 @@
         '<div class="muted" style="font-size:12px;margin-bottom:8px">إذا أكلتها بدل وجبة من خطتك، بتنحسب الوجبة إنك التزمت فيها.</div>';
     }
     function draw() {
-      var h = (typeof preFor === 'number' && NM[preFor] ? '<div class="h2">شو أكلت بدل ' + esc(NM[preFor].title || ('وجبة ' + (preFor + 1))) + '؟</div>' : '<div class="h2">أكلت شي برّا النظام؟</div>') + '<p class="muted" style="font-size:13px;margin:0 0 10px">عادي، المهم تكون صريح. هالرقم تقدير مش رقم دقيق.</p>' +
+      var h = (typeof preFor === 'number' && NM[preFor] ? '<div class="h2">شو أكلت بدل ' + esc(NM[preFor].title || ('وجبة ' + (preFor + 1))) + '؟</div>' : '<div class="h2">أكلت شي برّا النظام؟</div>') + '<p class="muted" style="font-size:13px;margin:0 0 10px">عادي، المهم تكون صريح. هالرقم تقدير، مو رقم دقيق.</p>' +
         '<div class="chips"><button class="chip' + (mode === 'ai' ? ' on' : '') + '" data-m="ai">📷 صوّر أو اكتب</button><button class="chip' + (mode === 'list' ? ' on' : '') + '" data-m="list">📋 اختار من القائمة</button></div>';
       if (res) {
         h += '<div class="card"><b>' + esc(res.desc) + '</b>' + (res.items && res.items.length > 1 ? '<ul style="margin:6px 0 0;padding-inline-start:18px">' + res.items.map(function (x) { return '<li>' + esc(x.name) + (x.kcal ? ' <span class="muted">~' + Math.round(x.kcal) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
@@ -344,7 +344,7 @@
         }).catch(function (e) {
           clearInterval(tick); gob.disabled = false; gob.textContent = 'جرّب مرة تانية';
           var m = String((e && e.message) || '');
-          G.toast(/not_configured/.test(m) ? 'الحساب بالذكاء الاصطناعي لسا مو مفعّل. اختار من القائمة هلق.' : /limit/.test(m) ? 'وصلت للحد اليومي للتقديرات، اختار من القائمة' : /not_food/.test(m) ? 'ما بيّن أكل بالصورة، جرّب تكتب شو أكلت' : /busy|timeout/.test(m) ? 'خدمة الحساب مضغوطة هلق. جرّب كمان شوي، أو اكتب الأكلة بكلمتين بدل الصورة (أسرع)، أو اختار من القائمة.' : 'ما زبط الحساب، تأكد من الإنترنت أو اختار من القائمة');
+          G.toast(/not_configured/.test(m) ? 'الحساب بالذكاء الاصطناعي مو مفعّل بعد. اختار من القائمة هلق.' : /limit/.test(m) ? 'وصلت للحد اليومي للتقديرات، اختار من القائمة' : /not_food/.test(m) ? 'ما بيّن أكل بالصورة، جرّب تكتب شو أكلت' : /busy|timeout/.test(m) ? 'خدمة الحساب مضغوطة هلق. جرّب كمان شوي، أو اكتب الأكلة بكلمتين بدل الصورة (أسرع)، أو اختار من القائمة.' : 'ما زبط الحساب، تأكد من الإنترنت أو اختار من القائمة');
         });
       };
       var oq = $('#op-q', b); if (oq) { $('#op-list', b).innerHTML = listHtml(''); oq.oninput = function () { $('#op-list').innerHTML = listHtml(oq.value); bindList(); }; bindList(); }
@@ -878,7 +878,7 @@
     if (left > near) msg = 'باقيلك حوالي <b>' + left + '</b> سعرة لتوصل لهدفك اليوم (' + plan + ').';
     else if (left >= -near) msg = 'إنت على هدفك اليوم ✓ كمّل هيك.';
     else if (goal === 'bulk') msg = 'زدت عن هدفك بحوالي ' + (-left) + '، ما في داعي تاكل أكتر اليوم.';
-    else if (tot <= maint) msg = 'زدت عن هدفك بحوالي ' + (-left) + '، بس لسا تحت الثبات' + (goal === 'maint' ? '.' : '، يعني اليوم كمان فيه عجز. خلي باقي اليوم خفيف 💪');
+    else if (tot <= maint) msg = 'زدت عن هدفك بحوالي ' + (-left) + '، بس بعدك تحت الثبات' + (goal === 'maint' ? '.' : '، يعني اليوم كمان فيه عجز. خلي باقي اليوم خفيف 💪');
     else msg = 'صرت فوق الثبات بحوالي ' + d + '، يعني اليوم ما في عجز. عادي، بكرا ارجع عالخطة.';
     var st = d < -50 ? '<span style="color:var(--green,#22c55e)">عجز ~' + (-d) + '</span>' : d > 50 ? '<span style="color:#f59e0b">فائض ~' + d + '</span>' : '<span class="gold">ثبات</span>';
     var pr = protRing(c, n), pleft = '';
