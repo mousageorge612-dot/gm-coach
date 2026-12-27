@@ -45,7 +45,7 @@
     if (!S.a) return renderLogin();
     var h = location.hash.replace(/^#\/?/, '').split('/');
     var page = h[0] || 'clients';
-    if (page === 'client' && h[1]) return clientPage(h[1], h[2] || 'training');
+    if (page === 'client' && h[1]) return clientPage(h[1], h[2] || 'overview');
     if (page === 'ex') return exPage();
     if (page === 'dishes') return dishPage();
     if (page === 'tpl' && h[1]) return tplEdit(+h[1]);
@@ -510,7 +510,7 @@
       $('#main').innerHTML = '<div class="card"><div class="row" style="align-items:flex-start"><div><div class="h1">' + esc(c.name) + '</div><div class="muted" style="font-size:13px"><span dir="ltr">@' + esc(c.username) + '</span> · ' + (c.gender === 'female' ? 'أنثى' : 'ذكر') + ' · ' + esc(PKG[c.package] || c.package || '') +
         (c.end_date ? ' · ينتهي ' + esc(c.end_date) + ' (' + (left < 0 ? 'منتهي' : 'باقي ' + left + ' يوم') + ')' : '') + (c.goal ? ' · ' + esc(c.goal) : '') + '</div></div>' +
         '<div class="row" style="flex:none;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm gold" target="_blank" rel="noopener" href="../?as=' + esc(c.user_id) + '" title="بيفتح التطبيق متل ما بيشوفه المشترك، بدون ما ينحفظ شي">👁️ شوف تطبيقه</a><button class="btn sm gold" id="rn">🔄 تجديد</button><button class="btn sm" id="ed">تعديل</button><button class="btn sm" id="pw">كلمة مرور جديدة</button><button class="btn sm" id="rs" style="color:#ff6b6b;border-color:rgba(255,107,107,.45)">تصفير التقدم</button>' + (c.phone ? '<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(c.phone) + '">واتساب</a>' : '') + '</div></div></div>' +
-        '<div class="sub-tabs">' + [['training', 'التدريب'], ['nutrition', 'التغذية'], ['progress', 'المتابعة'], ['photos', 'الصور'], ['notes', 'ملاحظاتي']].map(function (t) {
+        '<div class="sub-tabs">' + [['overview', '📊 نظرة عامة'], ['training', 'التدريب'], ['nutrition', 'التغذية'], ['progress', 'المتابعة'], ['photos', 'الصور'], ['notes', 'ملاحظاتي']].map(function (t) {
           return '<a class="chip' + (sub === t[0] ? ' on' : '') + '" style="text-decoration:none;color:inherit" href="#client/' + uid + '/' + t[0] + '">' + t[1] + '</a>';
         }).join('') + '</div><div id="sub"><div class="spinner"></div></div>';
       $('#ed').onclick = function () { clientForm(c); };
@@ -532,6 +532,7 @@
         S.fn('coach-admin', { action: 'reset_password', user_id: uid, password: pw }).then(function () { creds(c, uid, pw); }).catch(function (e) { G.toast(G.errText(e)); });
       };
       if (sub === 'training' || sub === 'nutrition') loadProgram(uid, sub, c);
+      else if (sub === 'overview') overviewTab(c);
       else if (sub === 'progress') progressTab(c);
       else if (sub === 'photos') { $('#sub').innerHTML = '<div class="card"><b>صور التقدم</b><div id="photos" style="margin-top:10px"></div></div>'; G.photosUI(S, uid, $('#photos'), { coach: true }); }
       else notesTab(c);
@@ -1064,6 +1065,196 @@
     if (max === min) { max += 1; min -= 1; }
     var pts = ws.map(function (x, i) { return [12 + i * (W - 24) / (ws.length - 1), 12 + (max - x[1]) * (H - 24) / (max - min)]; });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:120px;margin-top:8px;direction:ltr"><polyline fill="none" stroke="#ffb800" stroke-width="2.5" points="' + pts.map(function (p) { return p.join(','); }).join(' ') + '"/>' + pts.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="#ffb800"/>'; }).join('') + '</svg>';
+  }
+  /* George 2026-12-27: «نظرة عامة» = everything about one client on one screen: adherence KPIs, 30-day heat strip,
+     daily calorie log (checkin.kcal snapshot, fallback recomputed from ticks) with weekly + monthly deficit/surplus,
+     weight chart, automatic «وين التقصير» list, and the plan summary. */
+  var OVN = 7;
+  var GOAL_AR = { cut: 'تنشيف', recomp: 'إعادة تشكيل', maint: 'ثبات', bulk: 'تضخيم' };
+  function ovGoal(n, c) {
+    if (n && GOAL_AR[n.goal]) return n.goal;
+    var g = String((c && c.goal) || '');
+    if (/إعادة تشكيل|اعادة تشكيل|recomp/i.test(g)) return 'recomp';
+    if (/تضخيم|زيادة|زياده|ضخام|bulk|gain/i.test(g)) return 'bulk';
+    if (/تنشيف|خسار|نزول|تنزيل|حرق|cut|loss/i.test(g)) return 'cut';
+    return 'maint';
+  }
+  function ovKcal(d, n, c) {
+    if (d.kcal && d.kcal.in) return d.kcal;
+    if (!n || !gN(n.kcal)) return null;
+    var rep = {}, off = d.offplan || [], tot = 0, k = 0, ms = n.meals || [];
+    off.forEach(function (o) { if (o.for != null && o.for !== '') rep[o.for] = 1; tot += Math.round(((+o.min || 0) + (+o.max || 0)) / 2); });
+    ms.forEach(function (m, i) { if (d.meals && d.meals[i]) { k++; if (!rep[i]) tot += gN(m.kcal); } });
+    if (!tot) return null;
+    var plan = gN(n.kcal), goal = ovGoal(n, c);
+    return { in: Math.round(tot), plan: plan, maint: gN(n.maint) || Math.round(plan * (goal === 'cut' ? 1.22 : goal === 'recomp' ? 1.08 : goal === 'bulk' ? 0.9 : 1) / 50) * 50, goal: goal, meals: k, of: ms.length, est: 1 };
+  }
+  function overviewTab(c) {
+    var t = G.today();
+    Promise.all([S.rest('coach_checkins', 'select=day,data&client_id=eq.' + c.user_id + '&day=gte.' + G.addDays(t, -75) + '&order=day.asc'),
+      S.rest('coach_programs', 'select=kind,title,data&client_id=eq.' + c.user_id),
+      S.rest('coach_logs', 'select=day&client_id=eq.' + c.user_id + '&day=gte.' + G.addDays(t, -40))]).then(function (r) {
+      var ck = {}; (r[0] || []).forEach(function (x) { ck[x.day] = x.data || {}; });
+      var P = null, N = null; (r[1] || []).forEach(function (p) { if (p.kind === 'training') P = p; else N = p; });
+      var lg = {}; (r[2] || []).forEach(function (x) { lg[x.day] = 1; });
+      var draw = function () { $('#sub').innerHTML = ovHtml(c, ck, P, N, lg, t); $$('[data-ovn]').forEach(function (b) { b.onclick = function () { OVN = +b.getAttribute('data-ovn'); draw(); }; }); };
+      draw();
+    }).catch(fail);
+  }
+  function ovStats(c, ck, P, n, lg, t, len) {
+    var s = { len: len, plan: 0, done: 0, ck: 0, food: [], sleep: [], water: [], cardioY: 0, kd: 0, kin: 0, kplan: 0, kmaint: 0, over: 0, under: 0, nolog: 0, supT: 0, supN: 0, est: 0 };
+    var sup = (n && n.supps) || [];
+    for (var j = len; j >= 1; j--) {
+      var d = G.addDays(t, -j), x = ck[d];
+      var di = P ? gIdx(P, ck, d) : -1, did = !!(x && (x.train === 'yes')) || !!lg[d];
+      if (di >= 0) { s.plan++; if (did) s.done++; } else if (did) s.done++, s.plan++;
+      if (!x) { s.nolog++; continue; }
+      s.ck++;
+      if (x.food !== undefined && x.food !== '') s.food.push(+x.food);
+      if (x.sleep) s.sleep.push(+x.sleep);
+      if (x.water) s.water.push(parseFloat(x.water) || 0);
+      if (x.cardio === 'yes') s.cardioY++;
+      var k = ovKcal(x, n, c);
+      if (k) { s.kd++; s.kin += k.in; s.kplan += k.plan; s.kmaint += k.maint; if (k.in > k.plan * 1.1) s.over++; if (k.in < k.plan * 0.75) s.under++; if (k.est) s.est++; }
+      else s.nolog++;
+      if (sup.length) sup.forEach(function (sp, i) { s.supT++; if (x.supps && x.supps[i]) s.supN++; });
+    }
+    var avg = function (a) { return a.length ? a.reduce(function (p, q) { return p + q; }, 0) / a.length : null; };
+    s.foodA = avg(s.food); s.sleepA = avg(s.sleep); s.waterA = avg(s.water);
+    s.trainP = s.plan ? Math.round(s.done / s.plan * 100) : null;
+    return s;
+  }
+  function ovHtml(c, ck, P, NP, lg, t) {
+    var n = NP && NP.data, goal = ovGoal(n, c), len = OVN, st = ovStats(c, ck, P, n, lg, t, len);
+    var wt = (n && gN(n.water)) || 3, ws = [];
+    Object.keys(ck).sort().forEach(function (d) { var w = parseFloat(ck[d].weight); if (w) ws.push([d, w]); });
+    var wIn = ws.filter(function (x) { return x[0] >= G.addDays(t, -len); }), wd = ws.length >= 2 ? Math.round((ws[ws.length - 1][1] - ws[0][1]) * 10) / 10 : null;
+    var pc = function (v) { return v == null ? 'muted' : v >= 80 ? 'green' : v >= 60 ? 'gold' : 'red'; };
+    var h = '<div class="ov-per">' + [[7, 'آخر 7 أيام'], [30, 'آخر 30 يوم']].map(function (x) { return '<button class="chip' + (len === x[0] ? ' on' : '') + '" data-ovn="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '<span class="muted" style="font-size:12px">بدون اليوم (لسا ما خلص)</span></div>';
+    /* KPI tiles */
+    var tile = function (cls, big, lbl, sub, pct) { return '<div class="ovk ' + cls + '">' + (pct != null ? ring(pct, cls) : '') + '<div><b>' + big + '</b><span>' + lbl + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div></div>'; };
+    var sp = st.supT ? Math.round(st.supN / st.supT * 100) : null;
+    h += '<div class="ovkpis">' +
+      tile(pc(st.trainP), st.trainP == null ? '-' : st.trainP + '%', 'التزام التمرين', st.plan ? st.done + ' من ' + st.plan + ' تمرين' : 'ما في أيام تمرين', st.trainP) +
+      tile(pc(st.foodA), st.foodA == null ? '-' : Math.round(st.foodA) + '%', 'التزام الأكل', st.food.length + ' يوم مسجّل', st.foodA == null ? null : Math.round(st.foodA)) +
+      tile(pc(Math.round(st.ck / len * 100)), st.ck + '/' + len, 'أيام التشيك', st.ck < len ? 'غاب ' + (len - st.ck) + ' يوم' : 'كل الأيام ✓', Math.round(st.ck / len * 100)) +
+      tile(st.sleepA == null ? 'muted' : st.sleepA >= 7 ? 'green' : st.sleepA >= 6 ? 'gold' : 'red', st.sleepA == null ? '-' : (Math.round(st.sleepA * 10) / 10) + ' س', 'معدل النوم', 'الهدف 7-9 ساعات') +
+      tile(st.waterA == null ? 'muted' : st.waterA >= wt * 0.9 ? 'green' : st.waterA >= wt * 0.6 ? 'gold' : 'red', st.waterA == null ? '-' : (Math.round(st.waterA * 10) / 10) + ' ل', 'معدل المي', 'الهدف ' + wt + ' لتر') +
+      tile(wd == null ? 'muted' : ((goal === 'bulk' ? wd > 0 : wd < 0) ? 'green' : wd === 0 ? 'gold' : 'red'), wd == null ? '-' : (wd > 0 ? '+' : '') + wd + ' كغ', 'تغيّر الوزن', ws.length ? ws[0][1] + ' ← ' + ws[ws.length - 1][1] + ' (75 يوم)' : 'ما سجّل وزن') +
+      (sp != null ? tile(pc(sp), sp + '%', 'المكملات', st.supN + ' من ' + st.supT + ' جرعة', sp) : '') +
+      '</div>';
+    /* 30-day heat strip */
+    var cells = '';
+    for (var j = 29; j >= 0; j--) {
+      var d = G.addDays(t, -j), x = ck[d], s = x ? score(x) : -1, di = P ? gIdx(P, ck, d) : -1, did = !!(x && x.train === 'yes') || !!lg[d];
+      var tip = d + (x ? ' · التزام ' + s + '%' : ' · ما سجّل') + (di >= 0 ? (did ? ' · تمرّن ✓' : ' · فوّت التمرين ✗') : did ? ' · تمرّن' : '');
+      cells += '<div class="hc ' + (s < 0 ? 'e' : s >= 75 ? 'g' : s >= 50 ? 'y' : 'r') + (j === 0 ? ' td' : '') + '" title="' + tip + '"><i>' + (di >= 0 || did ? (did ? '●' : '○') : '') + '</i><small>' + +d.slice(8) + '</small></div>';
+    }
+    h += '<div class="card ovc"><div class="ovh"><b>📅 آخر 30 يوم</b><span class="ovleg"><i class="g"></i>ممتاز <i class="y"></i>وسط <i class="r"></i>ضعيف <i class="e"></i>ما سجّل · ● تمرّن ○ فوّت</span></div><div class="heat">' + cells + '</div></div>';
+    /* calories */
+    h += ovKcalCard(c, ck, n, goal, t);
+    /* where is the shortfall */
+    h += ovGaps(c, st, ck, n, goal, wd, wt, t);
+    /* weight */
+    h += '<div class="card ovc"><div class="ovh"><b>⚖️ الوزن</b>' + (ws.length ? '<span class="muted">' + ws.length + ' قياس</span>' : '') + '</div>' + (ws.length >= 2 ? lineChart(ws) : '<p class="muted">' + (ws.length ? 'قياس واحد بس: ' + ws[0][1] + ' كغ' : 'ما سجّل وزن لسا.') + '</p>') + '</div>';
+    /* plan summary */
+    h += ovPlan(c, P, NP, goal);
+    return h;
+  }
+  function ring(p, cls) {
+    var R = 17, C = 2 * Math.PI * R, v = Math.max(0, Math.min(100, p || 0));
+    return '<svg class="ovring ' + cls + '" viewBox="0 0 42 42"><circle cx="21" cy="21" r="' + R + '" class="bg"/><circle cx="21" cy="21" r="' + R + '" class="fg" stroke-dasharray="' + (C * v / 100).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 21 21)"/></svg>';
+  }
+  function ovSum(ck, n, c, t, from, to) {
+    var s = { d: 0, inn: 0, plan: 0, maint: 0 };
+    for (var j = from; j >= to; j--) { var x = ck[G.addDays(t, -j)], k = x && ovKcal(x, n, c); if (k) { s.d++; s.inn += k.in; s.plan += k.plan; s.maint += k.maint; } }
+    return s;
+  }
+  function ovKcalCard(c, ck, n, goal, t) {
+    var plan = n ? gN(n.kcal) : 0;
+    if (!plan) return '<div class="card ovc"><b>🔥 سجل السعرات</b><p class="muted">ما في خطة تغذية فيها سعرات لهالمشترك.</p></div>';
+    var maint0 = gN(n.maint) || Math.round(plan * (goal === 'cut' ? 1.22 : goal === 'recomp' ? 1.08 : goal === 'bulk' ? 0.9 : 1) / 50) * 50;
+    var box = function (lbl, s, len) {
+      if (!s.d) return '<div class="ovkc"><div class="ovkt">' + lbl + '</div><p class="muted" style="margin:6px 0 0">ما سجّل أكل بهالفترة.</p></div>';
+      var avg = Math.round(s.inn / s.d), vm = s.maint - s.inn, vp = s.inn - s.plan, kg = Math.round(Math.abs(vm) / 7700 * 100) / 100;
+      var gt = goal === 'bulk' ? (vm < 0 ? 'good' : 'bad') : goal === 'maint' ? (Math.abs(vm) < s.d * 200 ? 'good' : 'mid') : (vm > 0 ? 'good' : 'bad');
+      return '<div class="ovkc"><div class="ovkt">' + lbl + ' <span class="muted">· سجّل ' + s.d + ' من ' + len + ' يوم</span></div>' +
+        '<div class="ovkbig ' + gt + '">' + (vm >= 0 ? 'عجز ' : 'زيادة ') + Math.abs(vm).toLocaleString('en') + ' <small>سعرة</small></div>' +
+        '<div class="muted" style="font-size:12.5px">مقارنة بسعرات الثبات (' + maint0 + ' × ' + s.d + ' يوم) ≈ ' + (vm >= 0 ? 'نزول' : 'زيادة') + ' ' + kg + ' كغ</div>' +
+        '<div class="ovkrow"><span>معدل اليوم <b>' + avg + '</b></span><span>هدفه <b>' + plan + '</b></span><span>' + (vp > 0 ? 'فوق الخطة' : 'تحت الخطة') + ' <b class="' + (Math.abs(vp) <= s.plan * 0.1 ? 'green' : 'red') + '">' + Math.abs(vp).toLocaleString('en') + '</b></span></div></div>';
+    };
+    var w = ovSum(ck, n, c, t, 7, 1), m = ovSum(ck, n, c, t, 30, 1);
+    /* 30-day bar chart */
+    var W = 640, H = 170, pad = 22, bars = '', mx = Math.max(maint0, plan) * 1.35, vals = [];
+    for (var j = 29; j >= 0; j--) { var d = G.addDays(t, -j), x = ck[d], k = x && ovKcal(x, n, c); vals.push([d, k]); if (k && k.in > mx) mx = k.in * 1.05; }
+    var y = function (v) { return H - pad - v / mx * (H - pad - 8); }, bw = (W - 16) / 30;
+    vals.forEach(function (v, i) {
+      var x0 = 8 + i * bw, k = v[1];
+      if (!k) { bars += '<rect x="' + (x0 + 2) + '" y="' + (H - pad - 3) + '" width="' + (bw - 4) + '" height="3" rx="1.5" fill="#2a2a2a"><title>' + v[0] + ': ما سجّل</title></rect>'; return; }
+      var col = k.in > k.plan * 1.1 ? '#ff5b5b' : k.in < k.plan * 0.75 ? '#6b7280' : '#2fd27a';
+      bars += '<rect x="' + (x0 + 2) + '" y="' + y(k.in).toFixed(1) + '" width="' + (bw - 4) + '" height="' + (H - pad - y(k.in)).toFixed(1) + '" rx="3" fill="' + col + '"' + (k.est ? ' fill-opacity=".6"' : '') + '><title>' + v[0] + ': ' + k.in + ' سعرة (' + k.meals + '/' + k.of + ' وجبات)</title></rect>';
+      if (i % 5 === 4 || i === 29) bars += '<text x="' + (x0 + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#777">' + +v[0].slice(8) + '/' + +v[0].slice(5, 7) + '</text>';
+    });
+    var line = function (v, col, lbl) { return '<line x1="8" x2="' + (W - 8) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="5 4"/><text x="' + (W - 10) + '" y="' + (y(v) - 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + col + '">' + lbl + ' ' + v + '</text>'; };
+    var chart = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="ovchart">' + bars + line(plan, '#ffb800', 'هدفه') + (Math.abs(maint0 - plan) > 30 ? line(maint0, '#9ca3af', 'ثبات') : '') + '</svg>';
+    return '<div class="card ovc"><div class="ovh"><b>🔥 سجل السعرات</b><span class="tg on">' + GOAL_AR[goal] + ' · ' + plan + ' سعرة</span></div>' +
+      '<div class="ovk2">' + box('هالأسبوع', w, 7) + box('آخر 30 يوم', m, 30) + '</div>' + chart +
+      '<div class="ovleg" style="margin-top:6px"><i class="g"></i>ضمن الخطة <i class="r"></i>فوق الخطة +10% <i style="background:#6b7280"></i>أقل بكتير من الخطة <i class="e"></i>ما سجّل أكل</div>' +
+      '<p class="muted" style="font-size:12px;margin:6px 0 0">الأرقام من الوجبات اللي علّم عليها + تقدير الصور/الكتابة. يوم ما علّم فيه ولا وجبة ما بينحسب (وبيطلع بقائمة التقصير).</p></div>';
+  }
+  function ovGaps(c, st, ck, n, goal, wd, wt, t) {
+    var L = [], len = st.len;
+    var last = null; Object.keys(ck).sort().forEach(function (d) { last = d; });
+    var gap = last ? G.diffDays(last, t) : null;
+    if (gap == null) L.push(['r', 'ما عمل ولا تشيك من 75 يوم']);
+    else if (gap >= 2) L.push(['r', 'آخر تشيك من ' + gap + ' يوم']);
+    if (st.trainP != null && st.trainP < 80) L.push([st.trainP < 50 ? 'r' : 'y', 'فوّت ' + (st.plan - st.done) + ' تمرين من ' + st.plan]);
+    if (len - st.kd >= Math.max(2, Math.round(len * 0.3))) L.push(['r', 'ما سجّل أكله ' + (len - st.kd) + ' يوم من ' + len + ' (ما منعرف شو أكل)']);
+    if (st.foodA != null && st.foodA < 70) L.push([st.foodA < 50 ? 'r' : 'y', 'التزام الأكل ' + Math.round(st.foodA) + '% بس']);
+    if (st.over) L.push([st.over >= 3 ? 'r' : 'y', 'أكل فوق خطته بأكتر من 10% بـ ' + st.over + ' يوم']);
+    if (st.kd >= 3) {
+      var avg = st.kin / st.kd, mt = st.kmaint / st.kd;
+      if ((goal === 'cut' || goal === 'recomp') && avg >= mt) L.push(['r', 'هدفه ' + GOAL_AR[goal] + ' بس معدل أكله ' + Math.round(avg) + ' = فوق سعرات الثبات (' + Math.round(mt) + ')']);
+      if (goal === 'bulk' && avg <= mt) L.push(['r', 'هدفه تضخيم بس معدل أكله ' + Math.round(avg) + ' = تحت سعرات الثبات (' + Math.round(mt) + ')']);
+      if (goal === 'bulk' && st.under >= 2) L.push(['y', 'أكل أقل بكتير من خطته بـ ' + st.under + ' يوم']);
+    }
+    if (st.sleepA != null && st.sleepA < 6.5) L.push([st.sleepA < 6 ? 'r' : 'y', 'معدل نومه ' + Math.round(st.sleepA * 10) / 10 + ' ساعات']);
+    if (st.waterA != null && st.waterA < wt * 0.7) L.push(['y', 'معدل المي ' + Math.round(st.waterA * 10) / 10 + ' من ' + wt + ' لتر']);
+    if (st.supT && st.supN / st.supT < 0.6) L.push(['y', 'المكملات: علّم ' + st.supN + ' من ' + st.supT + ' جرعة']);
+    if (wd != null && Math.abs(wd) >= 0.3) { if ((goal === 'cut' && wd > 0) || (goal === 'bulk' && wd < 0)) L.push(['r', 'الوزن ماشي عكس الهدف (' + (wd > 0 ? '+' : '') + wd + ' كغ)']); }
+    var good = [];
+    if (st.trainP != null && st.trainP >= 90 && st.plan) good.push('ما فوّت تمارين');
+    if (st.foodA != null && st.foodA >= 85) good.push('أكله ملتزم');
+    if (st.ck === len) good.push('سجّل كل يوم');
+    return '<div class="card ovc"><div class="ovh"><b>🎯 وين التقصير</b><span class="muted" style="font-size:12px">' + (len === 7 ? 'آخر 7 أيام' : 'آخر 30 يوم') + '</span></div>' +
+      (L.length ? '<div class="ovgaps">' + L.map(function (x) { return '<div class="ovg ' + x[0] + '">' + esc(x[1]) + '</div>'; }).join('') + '</div>' : '<div class="ovg ok">✅ ما في تقصير واضح بهالفترة</div>') +
+      (good.length ? '<div class="ovgood">👏 ' + good.join(' · ') + '</div>' : '') + '</div>';
+  }
+  function lineChart(ws) {
+    var W = 640, H = 150, vals = ws.map(function (x) { return x[1]; }), min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if (max - min < 1) { max += 0.5; min -= 0.5; }
+    var X = function (i) { return 34 + i * (W - 50) / Math.max(1, ws.length - 1); }, Y = function (v) { return 26 + (max - v) * (H - 52) / (max - min); };
+    var pts = ws.map(function (x, i) { return [X(i).toFixed(1), Y(x[1]).toFixed(1)]; });
+    var area = 'M' + pts[0][0] + ',' + (H - 26) + ' L' + pts.map(function (p) { return p.join(','); }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + (H - 26) + ' Z';
+    var lab = ws.map(function (x, i) { return (i === 0 || i === ws.length - 1 || ws.length <= 8) ? '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="#777">' + +x[0].slice(8) + '/' + +x[0].slice(5, 7) + '</text><text x="' + X(i).toFixed(1) + '" y="' + (Y(x[1]) - 8).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#eee">' + x[1] + '</text>' : ''; }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="ovchart"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb800" stop-opacity=".35"/><stop offset="1" stop-color="#ffb800" stop-opacity="0"/></linearGradient></defs>' +
+      '<path d="' + area + '" fill="url(#wg)"/><polyline fill="none" stroke="#ffb800" stroke-width="2.5" stroke-linejoin="round" points="' + pts.map(function (p) { return p.join(','); }).join(' ') + '"/>' +
+      pts.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="#0b0b0b" stroke="#ffb800" stroke-width="2"/>'; }).join('') + lab + '</svg>';
+  }
+  function ovPlan(c, P, NP, goal) {
+    var h = '<div class="ov2">';
+    var ds = gDays(P);
+    h += '<div class="card ovc"><div class="ovh"><b>🏋️ خطة التدريب</b><a class="btn sm ghost" href="#client/' + c.user_id + '/training">تعديل</a></div>' +
+      (ds.length ? '<div class="muted" style="font-size:13px;margin-bottom:6px">' + esc((P && P.title) || '') + ' · ' + ds.length + ' أيام' + (P.data.rotation ? ' · دوري' : '') + '</div>' + ds.map(function (d) {
+        return '<div class="ovday"><b>' + esc(d.title || '') + '</b><span>' + ((d.weekdays || []).map(function (w) { return G.WD[w]; }).join('، ') || '-') + ' · ' + (d.items || []).length + ' تمارين</span></div>';
+      }).join('') : '<p class="muted">ما في خطة تدريب.</p>') + '</div>';
+    var n = NP && NP.data;
+    h += '<div class="card ovc"><div class="ovh"><b>🍽️ خطة التغذية</b><a class="btn sm ghost" href="#client/' + c.user_id + '/nutrition">تعديل</a></div>' +
+      (n ? '<div class="ovmac"><div><b>' + (gN(n.kcal) || '-') + '</b><span>سعرة</span></div><div><b>' + (gN(n.p) || '-') + '</b><span>بروتين</span></div><div><b>' + (gN(n.c) || '-') + '</b><span>كارب</span></div><div><b>' + (gN(n.f) || '-') + '</b><span>دهون</span></div></div>' +
+        '<div class="muted" style="font-size:13px;margin-top:8px">الهدف: <b style="color:var(--text)">' + GOAL_AR[goal] + '</b> · ' + (n.meals || []).length + ' وجبات' + ((n.supps || []).length ? ' · ' + n.supps.length + ' مكملات' : '') + ((n.habits || []).length ? ' · ' + n.habits.length + ' عادات' : '') + '</div>' +
+        (n.meals || []).map(function (m) { return '<div class="ovday"><b>' + esc(m.title || '') + '</b><span>' + esc(m.time || '') + (gN(m.kcal) ? ' · ' + gN(m.kcal) + ' سعرة' : '') + '</span></div>'; }).join('')
+        : '<p class="muted">ما في خطة تغذية.</p>') + '</div>';
+    return h + '</div>';
   }
   function notesTab(c) {
     S.rest('coach_private_notes', 'select=note&client_id=eq.' + c.user_id).then(function (r) {
