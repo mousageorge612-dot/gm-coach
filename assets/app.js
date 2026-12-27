@@ -539,7 +539,7 @@
     var d = ds[dayIdx];
     h += '<div class="dayhead">' + (d.title_en ? '<div class="en">' + esc(d.title_en) + '</div>' : '') + '<div class="h1">' + esc(d.title || '') + '</div>' +
       (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px;white-space:pre-line">' + esc(d.notes) + '</div>' : '') + '</div>';
-    h += dayBody(d);
+    // George 2026-12-27: day muscle card removed (too busy); per-exercise badge stays
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
     h += cardioCard(d);
