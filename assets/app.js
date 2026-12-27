@@ -211,7 +211,7 @@
       if (nx >= 0) {
         var m = n.meals[nx];
         h += '<div class="meal"><div class="muted" style="font-size:12.5px;margin-bottom:4px">وجبتك الجاية (' + (nx + 1) + ' من ' + n.meals.length + ')</div><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (nx + 1))) + '</span></div>' +
-          '<button class="check" data-meal="' + nx + '" aria-label="أكلتها"></button></div>' + lines(m.items) + dishStrip(m, true) + '</div>';
+          '</div>' + lines(m.items) + dishStrip(m, true) + mealBtns(c, nx, n) + '</div>';
       } else h += '<div class="card"><b class="green">أكلت كل وجبات اليوم ✓</b></div>';
     }
     if (n) h += suppCard(c, true);
@@ -243,6 +243,24 @@
     if (plan) { var tot = planEaten(c, n); offList(c).forEach(function (o) { tot += offMid(o); }); var over = tot / plan - 1.1; if (over > 0) sc -= over * 200; }
     c.food = String(Math.max(0, Math.round(sc / 10) * 10));
   }
+  /* George 2026-12-27: each meal card gets two buttons: «أكلتها» and «أكلت شي بدالها» (opens the photo / AI sheet tied to this meal) */
+  function mealBtns(c, i, n) {
+    var st = c.meals && c.meals[i], rep_ = st === 'rep', o = null;
+    if (rep_) offList(c).forEach(function (x) { if (String(x.for) === String(i)) o = x; });
+    if (rep_) return '<div class="mbtns"><div class="mrep">🔄 أكلت بدالها: <b>' + esc((o && o.desc) || 'وجبة تانية') + '</b>' + (o ? ' <span class="muted">~' + offMid(o) + ' سعرة</span>' : '') + '</div><button class="mb" data-mundo="' + i + '">تراجع</button></div>';
+    return '<div class="mbtns"><button class="mb ok' + (st ? ' on' : '') + '" data-meal="' + i + '">' + (st ? '✓ أكلتها' : 'أكلتها') + '</button>' +
+      (st ? '' : '<button class="mb" data-msub="' + i + '">🔄 أكلت شي بدالها</button>') + '</div>';
+  }
+  /* daily kcal snapshot saved with the check-in, so the dashboard can sum weekly / monthly deficit or surplus */
+  function kcalSnap(c) {
+    var n = D.nutrition && D.nutrition.data; if (!n) return;
+    var plan = num(n.kcal); if (!plan) return;
+    var tot = planEaten(c, n); offList(c).forEach(function (o) { tot += offMid(o); }); tot = Math.round(tot);
+    if (!tot) { delete c.kcal; return; }
+    var goal = goalOf(n), maint = num(n.maint) || Math.round(plan * (goal === 'cut' ? 1.22 : goal === 'recomp' ? 1.08 : goal === 'bulk' ? 0.9 : 1) / 50) * 50;
+    var k = 0, ms = n.meals || []; for (var j = 0; j < ms.length; j++) if (c.meals && c.meals[j]) k++;
+    c.kcal = { in: tot, plan: plan, maint: maint, goal: goal, meals: k, of: ms.length };
+  }
   function kcalCard(c, compact) {
     var n = D.nutrition && D.nutrition.data, ol = offList(c);
     var plan = n ? num(n.kcal) : 0, eaten = 0;
@@ -256,10 +274,11 @@
     } else if (!compact) h += '<div class="muted" style="font-size:12.5px;margin-top:6px">عادي إذا صار، المهم تكون صريح. هيك الكوتش بيعرف شو عم يصير وبيعدّل معك.</div>';
     return h + '</div>';
   }
-  function offplanSheet() {
+  function offplanSheet(preFor) {
     var mode = 'ai', photo = null, size = 'mid', res = null, qty = 1;
     var NM = (D.nutrition && D.nutrition.data && D.nutrition.data.meals) || [], C0 = todayC(), RS = replacedSet(C0), forI = '';
-    for (var q0 = 0; q0 < NM.length; q0++) if (!(C0.meals && C0.meals[q0]) && !RS[q0]) { forI = q0; break; }
+    if (typeof preFor === 'number' && NM[preFor]) forI = preFor;
+    else for (var q0 = 0; q0 < NM.length; q0++) if (!(C0.meals && C0.meals[q0]) && !RS[q0]) { forI = q0; break; }
     function forChips() {
       if (!NM.length) return '';
       return '<div style="font-weight:700;margin:10px 0 6px">هالأكلة كانت:</div><div class="chips" style="flex-wrap:wrap">' + NM.map(function (m, i) {
@@ -269,7 +288,7 @@
         '<div class="muted" style="font-size:12px;margin-bottom:8px">إذا أكلتها بدل وجبة من خطتك، بتنحسب الوجبة إنك التزمت فيها.</div>';
     }
     function draw() {
-      var h = '<div class="h2">أكلت شي برّا النظام؟</div><p class="muted" style="font-size:13px;margin:0 0 10px">عادي، المهم تكون صريح. هالرقم تقدير مش رقم دقيق.</p>' +
+      var h = (typeof preFor === 'number' && NM[preFor] ? '<div class="h2">شو أكلت بدل ' + esc(NM[preFor].title || ('وجبة ' + (preFor + 1))) + '؟</div>' : '<div class="h2">أكلت شي برّا النظام؟</div>') + '<p class="muted" style="font-size:13px;margin:0 0 10px">عادي، المهم تكون صريح. هالرقم تقدير مش رقم دقيق.</p>' +
         '<div class="chips"><button class="chip' + (mode === 'ai' ? ' on' : '') + '" data-m="ai">📷 صوّر أو اكتب</button><button class="chip' + (mode === 'list' ? ' on' : '') + '" data-m="list">📋 اختار من القائمة</button></div>';
       if (res) {
         h += '<div class="card"><b>' + esc(res.desc) + '</b>' + (res.items && res.items.length > 1 ? '<ul style="margin:6px 0 0;padding-inline-start:18px">' + res.items.map(function (x) { return '<li>' + esc(x.name) + (x.kcal ? ' <span class="muted">~' + Math.round(x.kcal) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
@@ -520,11 +539,26 @@
     var d = ds[dayIdx];
     h += '<div class="dayhead">' + (d.title_en ? '<div class="en">' + esc(d.title_en) + '</div>' : '') + '<div class="h1">' + esc(d.title || '') + '</div>' +
       (d.notes ? '<div class="muted" style="margin-top:4px;font-size:13.5px;white-space:pre-line">' + esc(d.notes) + '</div>' : '') + '</div>';
+    h += dayBody(d);
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
     h += cardioCard(d);
     if (D.training.data.notes) h += '<div class="card"><b class="gold">ملاحظات الكوتش</b><div style="white-space:pre-line">' + esc(D.training.data.notes) + '</div></div>';
     return h;
+  }
+  /* George 2026-12-27: body map of the day's muscles (yellow = main, faded = helping) */
+  var MUSN = { chest: 'صدر', fdelt: 'كتف أمامي', sdelt: 'كتف جانبي', rdelt: 'كتف خلفي', biceps: 'باي', triceps: 'تراي', forearm: 'سواعد', abs: 'بطن', oblique: 'جوانب البطن',
+    traps: 'ترابيس', lats: 'ظهر عريض (لاتس)', midback: 'وسط الظهر', lowback: 'أسفل الظهر', glutes: 'مؤخرة', quads: 'فخذ أمامي', hams: 'فخذ خلفي', calves: 'سمانة', adductor: 'فخذ داخلي', neck: 'رقبة' };
+  function dayBody(d) {
+    if (!window.GM_BODY) return '';
+    var P = {}, Sx = {};
+    (d.items || []).forEach(function (it, i) { var r = GM_BODY.of(effEx(it, dayIdx, i)); r.p.forEach(function (k) { P[k] = 1; }); r.s.forEach(function (k) { Sx[k] = 1; }); });
+    var p = Object.keys(P), sx = Object.keys(Sx).filter(function (k) { return !P[k]; });
+    if (!p.length) return '';
+    return '<div class="card bodyday"><div class="bd-fig">' + GM_BODY.svg(p, sx) + '</div><div class="bd-txt"><b>العضلات اليوم</b>' +
+      '<div class="bd-ch">' + p.map(function (k) { return '<span class="on">' + MUSN[k] + '</span>'; }).join('') + '</div>' +
+      (sx.length ? '<div class="muted" style="font-size:12px;margin:8px 0 4px">وبيساعدوا كمان:</div><div class="bd-ch">' + sx.map(function (k) { return '<span>' + MUSN[k] + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="bd-key"><i class="k2"></i>أساسي <i class="k1"></i>مساعد</div></div></div>';
   }
   function logsOn(day) { var o = {}; D.logs.forEach(function (l) { if (l.day === day) o[l.exercise_id] = l.sets || []; }); return o; }
   function lastLog(exId) { var t = G.today(); for (var i = 0; i < D.logs.length; i++) if (D.logs[i].exercise_id === exId && D.logs[i].day !== t) return D.logs[i]; return null; }
@@ -535,7 +569,7 @@
     var img = exImg(e), vid = (!swapped && it.video) || exVid(e), logged_ = (dayLogs[e.id] || []).some(function (s) { return s && (s.w || s.r || s.t); });
     var best = bestBefore(e.id, isTimed(it)), pr = prs.indexOf(e.id) >= 0;
     var h = '<div class="ex' + (logged_ ? ' done' : '') + '" data-ex="' + e.id + '">' +
-      '<div class="pic">' + (img ? '<img loading="lazy" src="' + esc(img) + '" alt="' + esc(e.name_ar) + '">' : '<span class="no">بدون صورة</span>') + '<span class="num">' + (i + 1) + '</span>' + (pr ? '<span class="prb">🏆 رقم قياسي</span>' : '') + '</div>' +
+      '<div class="pic">' + (img ? '<img loading="lazy" src="' + esc(img) + '" alt="' + esc(e.name_ar) + '">' : '<span class="no">بدون صورة</span>') + '<span class="num">' + (i + 1) + '</span>' + (window.GM_BODY && GM_BODY.has(e) ? (function () { var r = GM_BODY.of(e); return '<span class="exbody" title="' + esc(r.p.map(function (k) { return MUSN[k]; }).join('، ')) + '">' + GM_BODY.svg(r.p, r.s, { h: 64 }) + '</span>'; })() : '') + (pr ? '<span class="prb">🏆 رقم قياسي</span>' : '') + '</div>' +
       '<div class="body"><div class="nm">' + esc(e.name_ar) + '</div>' + (e.name_en ? '<div class="nmen">' + esc(e.name_en) + '</div>' : '') +
       (swapped ? '<div class="note">بديل لليوم عن: ' + esc((D.ex[it.ex] || {}).name_ar || '') + '</div>' : '') +
       '<div class="specs"><div class="spec"><b>' + esc(it.sets || '-') + '</b><span>جولات</span></div><div class="spec"><b>' + esc(it.reps || '-') + '</b><span>عدّات</span></div><div class="spec"><b>' + esc(it.rest || '-') + '</b><span>راحة</span></div></div>' +
@@ -930,8 +964,8 @@
     n.meals.forEach(function (m, i) {
       var on = !!done[i];
       h += '<div class="meal' + (on ? ' done' : '') + '"><div class="mh"><div class="row" style="flex:1;justify-content:flex-start;gap:10px">' + (m.time ? '<span class="time">' + esc(m.time) + '</span>' : '') + '<span class="t">' + esc(m.title || ('وجبة ' + (i + 1))) + '</span>' + (m.kcal ? '<span class="muted" style="font-size:12.5px">' + esc(m.kcal) + ' سعرة</span>' : '') + '</div>' +
-        '<button class="check' + (on ? ' on' : '') + '" data-meal="' + i + '" aria-label="أكلتها">' + (on ? '✓' : '') + '</button></div>' +
-        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + dishStrip(m) + '</div>';
+        '</div>' +
+        lines(m.items) + (m.alts ? '<div class="alt"><b class="gold">بدائل:</b> <span style="white-space:pre-line">' + esc(m.alts) + '</span></div>' : '') + dishStrip(m) + mealBtns(c, i, n) + '</div>';
     });
     if (n.rules) h += '<div class="card"><b class="gold">قواعد مهمة</b><div style="white-space:pre-line;margin-top:4px">' + esc(n.rules) + '</div></div>';
     return h;
@@ -1216,6 +1250,7 @@
       pts.map(function (p) { return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3" fill="#ffb800"/>'; }).join('') + '</svg>';
   }
   function saveCheckin(day, quiet) {
+    if (D.checkins[day]) try { kcalSnap(D.checkins[day]); } catch (e) {}
     var row = { client_id: S.a.uid, day: day, data: D.checkins[day] || {}, updated_at: new Date().toISOString() };
     saveCache();
     return S.upsert('coach_checkins', row, 'client_id,day').then(function () { if (!quiet) G.toast('انحفظ ✓'); })
@@ -1283,6 +1318,10 @@
         c.meals[i] = !c.meals[i]; if (!c.meals[i]) c.offplan = offList(c).filter(function (o) { return String(o.for) !== String(i); });
         recalcFood(c); saveCheckin(t, true); render();
       };
+    });
+    $$('[data-msub]').forEach(function (b) { b.onclick = function () { offplanSheet(+b.getAttribute('data-msub')); }; });
+    $$('[data-mundo]').forEach(function (b) {
+      b.onclick = function () { var c = todayC(), i = b.getAttribute('data-mundo'); if (c.meals) delete c.meals[i]; c.offplan = offList(c).filter(function (o) { return String(o.for) !== String(i); }); recalcFood(c); saveCheckin(G.today(), true); render(); };
     });
     $$('[data-hb]').forEach(function (b) {
       b.onclick = function () { var c = ckC(), i = b.getAttribute('data-hb'); c.habits = c.habits || {}; if (c.habits[i] === true) delete c.habits[i]; else c.habits[i] = true; saveCheckin(ckD(), true); render(); };
