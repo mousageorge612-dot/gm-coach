@@ -163,12 +163,20 @@
 
   /* ---------- TODAY ---------- */
   function greet() { var h = new Date().getHours(); return h < 12 ? 'صباح الخير' : h < 18 ? 'نهارك سعيد' : 'مسا الخير'; }
+  /* George 2026-12-27: banner with the coach's photo + a daily line, part of his personal brand */
+  var CB_Q = ['الالتزام أهم من الحماس.', 'ما في يوم مثالي، في يوم منلتزم فيه.', 'التغيير الحقيقي بيجي من العادات الصغيرة.', 'كل تمرين خطوة لقدّام، حتى لو كان خفيف.', 'الاستمرار هو السر، مو الكمال.', 'جسمك بيسمع شو بتعمل كل يوم، مو شو بتحكي.', 'تعب اليوم هو قوة بكرا.', 'النتيجة بتجي لما الخطة تصير روتين.', 'ما حدا ندم على تمرين عمله.', 'خطوة صغيرة كل يوم بتعمل فرق كبير بآخر الشهر.'];
+  function coachBanner() {
+    var d = new Date(), k = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5) % CB_Q.length;
+    return '<div class="coachban"><img src="assets/img/coach-george.webp?v=1" alt="الكوتش جورج موسى" decoding="async"><div class="cbp"><div class="cbq">' + CB_Q[k] + '</div>' +
+      '<div class="cbs"><span>الكوتش <b>جورج موسى</b></span><span class="en">GM COACH</span></div></div></div>';
+  }
   function todayView() {
     var t = G.today(), c = D.checkins[t] || {}, st = streak();
     var h = '<div class="dayhead"><div class="en">TODAY</div><div class="h1">' + greet() + ' ' + esc(firstName()) + '</div>' +
       '<div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px;flex-wrap:wrap">' +
       '<span class="pill y">🔥 ' + st + ' ' + (st === 1 ? 'يوم' : 'يوم متتالي') + '</span>' +
       '<span class="pill">' + G.WD[new Date().getDay()] + ' <span dir="ltr">' + t + '</span></span></div></div>';
+    h += coachBanner();
     var pn = planNew();
     if (pn.length) {
       var both = pn.length > 1, isFood = pn[0] === 'nutrition';
