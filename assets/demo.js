@@ -125,6 +125,16 @@
     if (t === 'coach_programs') return ok([ST.training, ST.nutrition]);
     if (t === 'coach_exercises') return ok(exFilter(qs));
     if (t === 'coach_dishes') return ok(LIB && LIB.dishes || []);
+    if (t === 'coach_push_sent') {
+      var hr = function (dd, h, mi) { var x = new Date(); x.setDate(x.getDate() - dd); x.setHours(h, mi, 0, 0); return x.toISOString(); };
+      return ok([
+        { created_at: hr(0, 7, 0), kind: 'morning', title: 'صباح الخير ☀️', body: 'اليوم تمريننا: صدر + بايسبس. جاهز؟ يلا نبلّش 💪' },
+        { created_at: hr(0, 7, 0), kind: 'morning', title: 'وقت صور التقدّم 📸', body: 'صار في 4 أسابيع من آخر صور. صوّر 3 صور (قدّام، جنب، ضهر) وارفعهن من «تقدّمي».' },
+        { created_at: hr(1, 23, 0), kind: 'night', title: 'مساء الخير 🌙', body: 'لا تنسى تسجّل يومك قبل ما تنام.' },
+        { created_at: hr(1, 14, 0), kind: 'supps', title: '💊 وقت الكرياتين', body: 'خود الكرياتين 5غ (قبل التمرين بنص ساعة). علّم ✓ بالتطبيق.' },
+        { created_at: hr(3, 7, 0), kind: 'morning', title: 'صباح الخير ☀️', body: 'اليوم راحة 😌 اشرب مي منيح وكمّل أكلك عالخطة.' }
+      ]);
+    }
     if (t === 'coach_checkins') {
       if (m === 'GET') return ok(ST.checkins.slice().sort(function (a, b) { return a.day < b.day ? 1 : -1; }));
       rows(body).forEach(function (r) { var k = ST.checkins.filter(function (c) { return c.day === r.day; })[0]; if (k) k.data = r.data; else ST.checkins.push({ day: r.day, data: r.data }); });

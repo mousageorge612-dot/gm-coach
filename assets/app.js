@@ -49,11 +49,12 @@
       S.rest('coach_programs', 'select=kind,title,data,version,updated_at&client_id=eq.' + uid),
       S.rest('coach_checkins', 'select=day,data&client_id=eq.' + uid + '&day=gte.' + since + '&order=day.desc'),
       S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600'),
-      S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; })
+      S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; }),
+      S.rest('coach_push_sent', 'select=created_at,kind,title,body&client_id=eq.' + uid + '&created_at=gte.' + G.addDays(G.today(), -30) + '&order=created_at.desc&limit=300').catch(function () { return D && D.notifs || []; })
     ]).then(function (r) {
       var me = r[0] && r[0][0];
       if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق بعد. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
-      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [] }; dishRx = null;
+      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [], notifs: nfDedup(r[5] || []) }; dishRx = null;
       (r[1] || []).forEach(function (p) { n[p.kind] = p; });
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
       // keep today's unsaved local edits (autosave may still be pending)
@@ -99,7 +100,7 @@
   };
   function render() {
     if (!D) return;
-    var html = (AS ? '<div class="pvbar">👁️ معاينة: هيك بيشوف <b>' + esc(D.me.name || '') + '</b> التطبيق · ما في شي بينحفظ <a href="admin/#client/' + AS + '">رجوع للداشبورد</a></div>' : '') + '<div class="wrap"><div class="top"><div class="brand"><img src="' + IMG + 'logo.png" alt="GM"><div><b>' + esc(firstName()) + '</b><small>GM COACH</small></div></div>' + expiryPill() + '</div>';
+    var html = (AS ? '<div class="pvbar">👁️ معاينة: هيك بيشوف <b>' + esc(D.me.name || '') + '</b> التطبيق · ما في شي بينحفظ <a href="admin/#client/' + AS + '">رجوع للداشبورد</a></div>' : '') + '<div class="wrap"><div class="top"><div class="brand"><img src="' + IMG + 'logo.png" alt="GM"><div><b>' + esc(firstName()) + '</b><small>GM COACH</small></div></div><div class="topr">' + bellBtn() + expiryPill() + '</div></div>';
     if (expired()) html += expiredView();
     else if (tab === 'today') html += todayView();
     else if (tab === 'train') html += trainView();
@@ -1268,6 +1269,38 @@
     if (!('Notification' in window)) return '<div class="muted" style="font-size:13px;margin-top:8px">هالمتصفح ما بيدعم الإشعارات. على الآيفون: افتح الرابط من Safari وضيفو عالشاشة الرئيسية.</div>';
     return '<div class="row" style="margin-top:8px"><span>الإشعارات: خلص الراحة + تذكير التمرين والتقرير</span><button class="btn sm' + (Notification.permission === 'granted' ? ' gold' : '') + '" id="ntf" style="flex:0 0 auto">' + (Notification.permission === 'granted' ? 'مفعّل' : Notification.permission === 'denied' ? 'ممنوع' : 'فعّل') + '</button></div>';
   }
+  /* George 2026-12-29: notification history. Every push the client was sent (or would have been sent with no device)
+     is logged in coach_push_sent; the bell lists them, with a red count until opened (seen time kept per device). */
+  function nfDedup(rows) {
+    var seen = {}, out = [];
+    rows.forEach(function (r) { var k = r.title + '|' + r.body + '|' + String(r.created_at).slice(0, 15); if (!seen[k]) { seen[k] = 1; out.push(r); } });
+    return out;
+  }
+  function nfKey() { return 'gmc_nseen_' + (S.a && S.a.uid); }
+  function nfSeen() { try { return localStorage.getItem(nfKey()) || ''; } catch (e) { return ''; } }
+  function nfUnread() { var t = nfSeen(); return (D.notifs || []).filter(function (n) { return n.created_at > t; }).length; }
+  var BELL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+  function bellBtn() {
+    if (AS) return '';
+    var u = nfUnread();
+    return '<button class="bell" id="bell" aria-label="الإشعارات' + (u ? '، في ' + u + ' جديد' : '') + '">' + BELL + (u ? '<i>' + (u > 9 ? '9+' : u) + '</i>' : '') + '</button>';
+  }
+  function nfWhen(iso) {
+    var d = new Date(iso), day = G.today(), k = d.toLocaleDateString('en-CA'), h = d.getHours(), m = d.getMinutes();
+    var tm = (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' ص' : ' م');
+    var lbl = k === day ? 'اليوم' : k === G.addDays(day, -1) ? 'مبارح' : G.WD[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1);
+    return lbl + '، ' + tm;
+  }
+  function notifSheet() {
+    var L = D.notifs || [], t = nfSeen();
+    var h = '<div class="h2">الإشعارات</div><p class="muted" style="font-size:12.5px;margin:-4px 0 10px">كل اللي بعتلك ياه الكوتش آخر 30 يوم، حتى لو ما انتبهت عليه.</p>';
+    h += L.length ? '<div class="nfl">' + L.map(function (n) {
+      return '<div class="nfi' + (n.created_at > t ? ' new' : '') + '"><div class="nft"><b>' + esc(n.title || '') + '</b><span>' + nfWhen(n.created_at) + '</span></div>' + (n.body ? '<div class="nfb">' + esc(n.body).replace(/\n/g, '<br>') + '</div>' : '') + '</div>';
+    }).join('') + '</div>' : '<p class="empty">ما في إشعارات آخر 30 يوم.</p>';
+    if (L.length) try { localStorage.setItem(nfKey(), L[0].created_at); } catch (e) {}
+    render();
+    G.sheet(h, function () {});
+  }
   function meView() {
     var m = D.me, d = daysLeft();
     return '<div class="card"><div class="h2">' + esc(m.name) + '</div><div class="muted" dir="ltr" style="text-align:right">@' + esc(m.username) + '</div>' +
@@ -1276,6 +1309,7 @@
       (d !== null && d >= 0 && d <= 5 ? '<a class="btn gold block" style="margin-top:10px" target="_blank" rel="noopener" href="' + waLink('مرحبا كوتش جورج، بدي جدّد اشتراكي (' + m.name + ')') + '">جدّد اشتراكك قبل ما يخلص</a>' : '') + '</div>' +
       '<a class="btn gold block" style="margin-bottom:10px" target="_blank" rel="noopener" href="' + waLink('مرحبا كوتش جورج، أنا ' + m.name) + '">راسل الكوتش على واتساب</a>' +
       '<div class="card"><div class="h2" style="font-size:16px">الصوت والإشعارات</div>' +
+      (AS ? '' : '<div class="row" style="margin-bottom:8px"><span>الإشعارات السابقة' + (nfUnread() ? ' <span class="nfdot">' + nfUnread() + ' جديد</span>' : '') + '</span><button class="btn sm" id="nfall" style="flex:0 0 auto">افتح</button></div>') +
       '<div class="row"><span>صوت لما تخلص الراحة</span><button class="btn sm' + (soundOn() ? ' gold' : '') + '" id="snd" style="flex:0 0 auto">' + (soundOn() ? 'شغّال' : 'مطفى') + '</button></div>' + notifRow() + '</div>' +
       '<button class="btn block" style="margin-bottom:10px" id="pw">تغيير كلمة المرور</button>' +
       '<button class="btn block" style="margin-bottom:10px" id="rf">تحديث الخطة</button>' +
@@ -1295,6 +1329,7 @@
 
   /* ---------- events ---------- */
   function bind() {
+    $$('#bell,#nfall').forEach(function (b) { b.onclick = notifSheet; });
     $$('[data-cxalt]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cxalt'); if (v === '') delete cxAlt[dayIdx]; else cxAlt[dayIdx] = +v; render(); var c = $('.cxc'); if (c) c.scrollIntoView({ block: 'center' }); }; });
     $$('[data-dish]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); dishSheet(b.getAttribute('data-dish')); }; });
     $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
