@@ -195,6 +195,7 @@
         '<div style="flex:1;min-width:0"><div class="gnm">' + (i + 1) + '. ' + esc(e.name_ar) + (GYM.swaps[GYM.di + '-' + i] ? ' <small class="gold">(بديل)</small>' : '') + '</div>' +
         '<div class="muted" style="font-size:13px">' + esc((it.sets || '-') + ' × ' + (it.reps || '-')) + ' · راحة ' + esc(it.rest || gRest(it) + 'ث') + (it.note ? ' · ' + esc(it.note) : '') + '</div>' +
         '<div class="glast">' + (ls.length ? 'آخر مرة (' + esc(last.day.slice(5).replace('-', '/')) + '): <b dir="ltr">' + ls.map(function (s) { return gSet(s, timed); }).join(' · ') + '</b>' : 'أول مرة بهالتمرين') + '</div></div>' +
+        (window.GM_3D && GM_3D.has(e) ? '<button class="btn sm gold" data-g3d="' + esc(e.m3d) + '" data-nm="' + esc(e.name_ar) + '" title="شرح 3D">🧍 3D</button>' : '') +
         '<button class="btn sm ghost" data-gsw="' + i + '" title="بدّل التمرين">🔄</button></div><div class="gsets">';
       for (var k = 0; k < n; k++) {
         var s = tod[k] || {}, p = ls[k] || ls[ls.length - 1] || {}, ok = !!(s.w || s.r || s.t);
@@ -219,6 +220,7 @@
       }; });
       $('[data-gadd]', box).onclick = function () { var sets = $('.gsets', box), last = sets.lastElementChild, cl = last.cloneNode(true), k = sets.children.length; cl.setAttribute('data-k', k); cl.classList.remove('ok'); $('.gk', cl).textContent = k + 1; $$('input', cl).forEach(function (x) { x.value = ''; }); sets.appendChild(cl); gymRender.bindRow(box, cl); };
       $('[data-gsw]', box).onclick = function () { gSwap(+box.getAttribute('data-gi'), +box.getAttribute('data-ex')); };
+      var b3 = $('[data-g3d]', box); if (b3) b3.onclick = function () { GM_3D.open({ m3d: b3.getAttribute('data-g3d'), name_ar: b3.getAttribute('data-nm') }, g); };
     });
     $('#gend').onclick = gEnd;
     $('#gnote').oninput = function () { GYM.note = this.value; };
