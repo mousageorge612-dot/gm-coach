@@ -1,6 +1,9 @@
 /* GM Coach — coach dashboard */
 (function () {
   'use strict';
+  // بلا زوم بإصبعين على الموبايل (Safari بيتجاهل user-scalable=no)
+  ['gesturestart', 'gesturechange'].forEach(function (e) { document.addEventListener(e, function (ev) { ev.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (ev) { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
   var G = window.GM, $ = G.$, $$ = G.$$, esc = G.esc;
   var S = new G.Session('gmc_coach');
   var APP_URL = 'https://coach.georgemousa.com';
