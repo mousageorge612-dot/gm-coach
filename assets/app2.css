@@ -116,3 +116,7 @@
 .nft{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .nft b{font-size:14.5px}.nft span{font-size:11.5px;color:#8c8c8c;white-space:nowrap}
 .nfb{font-size:13.5px;color:#bdbdbd;margin-top:4px;line-height:1.6}
+
+/* بلا زوم على الآيفون (جورج 2026-12-30): لا تقريب بالنقر المزدوج، والحقول 16px حتى ما يكبّر Safari الشاشة لما تكتب */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
