@@ -120,3 +120,14 @@
 /* بلا زوم على الآيفون (جورج 2026-12-30): لا تقريب بالنقر المزدوج، والحقول 16px حتى ما يكبّر Safari الشاشة لما تكتب */
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+
+/* 3D exercise player (demo trial) */
+.x3d{position:relative;width:100%;aspect-ratio:1/1;max-height:56vh;border-radius:16px;overflow:hidden;background:#111;border:1px solid #2a2a2a}
+.x3d canvas{width:100%;height:100%;display:block;touch-action:none}
+.x3dl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:14px}
+.x3db{display:flex;gap:8px;justify-content:center;margin:10px 0 4px}
+.x3dt{font-size:13px;font-weight:700;margin:12px 0 6px;color:#FFB800}
+.x3dmus,.x3dmis{display:flex;flex-wrap:wrap;gap:6px}
+.x3dmis .chip{font-size:12.5px}
+.x3dl[hidden]{display:none}
+#sheet-body a.btn{text-decoration:none}
