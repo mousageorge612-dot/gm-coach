@@ -3,6 +3,9 @@
    weekly average weight, off-plan food log (AI estimate or quick list), exercise swap, Android APK notifications bridge. */
 (function () {
   'use strict';
+  // بلا زوم بإصبعين على الآيفون (Safari بيتجاهل user-scalable=no)
+  ['gesturestart', 'gesturechange'].forEach(function (e) { document.addEventListener(e, function (ev) { ev.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (ev) { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
   var G = window.GM, $ = G.$, $$ = G.$$, esc = G.esc;
   var WA = '963987461750', IMG = 'assets/img/';
   var S = new G.Session('gmc_client');
