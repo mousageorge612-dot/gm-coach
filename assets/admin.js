@@ -48,6 +48,7 @@
     if (page === 'client' && h[1]) return clientPage(h[1], h[2] || 'overview');
     if (page === 'ex') return exPage();
     if (page === 'dishes') return dishPage();
+    if (page === 'm3d') return m3dPage();
     if (page === 'tpl' && h[1]) return tplEdit(+h[1]);
     if (page === 'tpl') return tplPage();
     if (page === 'inbox') return inboxPage(h[1] || 'me');
@@ -63,7 +64,7 @@
     $('#app').innerHTML = '<div class="wrap wide"><div class="top"><div class="brand"><img src="../assets/img/logo.png" alt="GM"><div><b>لوحة التحكم</b><small>GM COACH</small></div></div>' +
       '<div style="display:flex;gap:6px">' + (NATIVE ? '<button class="btn sm' + (nativeOn() ? ' gold' : ' ghost') + '" id="ntf-n">🔔 ' + (nativeOn() ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : 'Notification' in window && 'PushManager' in window ? '<button class="btn sm' + (Notification.permission === 'granted' ? ' gold' : ' ghost') + '" id="ntf" title="الإشعارات">🔔 ' + (Notification.permission === 'granted' ? 'مفعّلة' : 'فعّل الإشعارات') + '</button>' : '<button class="btn sm ghost" id="ntf-x">🔔 الإشعارات</button>') +
       '<button class="btn sm ghost" id="bk" title="تنزيل آخر نسخة احتياطية">💾 نسخة</button><button class="btn sm ghost" id="lo">خروج</button></div></div><nav class="nav">' +
-      [['clients', 'المشتركين'], ['gym', '🏋️ الجيم'], ['ex', 'مكتبة التمارين'], ['dishes', '🍽️ مكتبة الأكلات'], ['tpl', 'القوالب'], ['inbox', 'الإشعارات <span class="nbadge" id="nbadge"></span>']].map(function (n) { return '<a href="#' + n[0] + '" class="' + (active === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
+      [['clients', 'المشتركين'], ['gym', '🏋️ الجيم'], ['ex', 'مكتبة التمارين'], ['dishes', '🍽️ مكتبة الأكلات'], ['m3d', '🧍 مكتبة الـ3D'], ['tpl', 'القوالب'], ['inbox', 'الإشعارات <span class="nbadge" id="nbadge"></span>']].map(function (n) { return '<a href="#' + n[0] + '" class="' + (active === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
       '</nav><div id="main">' + body + '</div></div>';
     $('#bk').onclick = function () {
       G.toast('لحظة...');
@@ -833,6 +834,69 @@
   }
 
   /* ---------- meal library (George 2026-12-16): dish photo + how to prepare + optional video, matched to plan meal lines by keywords ---------- */
+  /* ---------- 3D library (George 2026-12-30): which 3D motion each exercise shows (coach_exercises.m3d) ---------- */
+  function m3dPage() {
+    loading('m3d');
+    if (!window.GM_3D) { $('#main').innerHTML = '<div class="empty">ما تحمّل ملف الـ3D. حدّث الصفحة.</div>'; return; }
+    Promise.all([loadEx(), GM_3D.catalog()]).then(function (r) {
+      var C = r[1], ex = EX, has = ex.filter(function (e) { return e.m3d; }).length;
+      $('#main').innerHTML = '<div class="row wrapx" style="margin-bottom:12px"><input class="input" id="q" placeholder="ابحث باسم التمرين">' +
+        '<select class="input" id="ms" style="flex:0 0 190px"><option value="">الكل (' + ex.length + ')</option><option value="y">عنده 3D (' + has + ')</option><option value="n">بدون 3D (' + (ex.length - has) + ')</option></select></div>' +
+        '<p class="muted" style="font-size:12.5px;margin-top:0">كل تمرين عنده حركة 3D بيطلع للمشترك زر «🧍 الشرح 3D» بدل زر اليوتيوب، والفيديو بيضل تحته كخيار. كبسة على أي تمرين لتشوف الحركة أو تغيّرها. المكتبة فيها ' + C.list.length + ' حركة، رجل للشباب وسيدة للبنات.</p><div class="exl" id="exl"></div>';
+      function list() {
+        var q = $('#q').value.trim().toLowerCase(), f = $('#ms').value;
+        var rows = ex.filter(function (e) { return (!f || (f === 'y') === !!e.m3d) && (!q || ((e.name_ar || '') + ' ' + (e.name_en || '')).toLowerCase().indexOf(q) >= 0); });
+        $('#exl').innerHTML = rows.length ? rows.map(function (e) {
+          var m = e.m3d && C.byId[e.m3d];
+          return '<div class="exc" data-id="' + e.id + '"><div class="b"><b>' + esc(e.name_ar) + '</b><small dir="ltr">' + esc(e.name_en || '') + '</small>' +
+            '<div class="flags"><span class="pill ' + (m ? 'g' : 'r') + '">' + (m ? '🧍 ' + esc(m.name) : 'بدون 3D') + '</span></div></div></div>';
+        }).join('') : '<div class="empty">ما في تمارين بهالفلتر.</div>';
+        $$('.exc').forEach(function (x) { x.onclick = function () { m3dForm(ex.find(function (e) { return e.id === +x.getAttribute('data-id'); }), C, list); }; });
+      }
+      $('#q').oninput = list; $('#ms').onchange = list; list();
+    }).catch(fail);
+  }
+  function m3dGuess(e, C) {
+    var t = String(e.name_en || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 1 && w !== 'the'; });
+    return C.list.map(function (x) { var n = x.id.split('-'), s = t.filter(function (w) { return n.indexOf(w) >= 0 || n.indexOf(w.replace(/s$/, '')) >= 0; }).length; return { x: x, s: s / Math.sqrt(n.length + t.length) }; })
+      .filter(function (o) { return o.s > 0; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 6).map(function (o) { return o.x; });
+  }
+  function m3dForm(e, C, done) {
+    var cur = e.m3d || '', sex = 'male';
+    G.sheet('<div class="h2">' + esc(e.name_ar) + '</div><div class="muted" dir="ltr" style="text-align:right;margin-top:-6px">' + esc(e.name_en || '') + '</div>' +
+      '<div class="chips" style="margin:10px 0"><button class="chip on" data-sx="male">رجل</button><button class="chip" data-sx="female">سيدة</button></div>' +
+      '<div id="m3pv"></div>' +
+      '<div class="x3dt">الحركة المختارة: <span id="m3cur"></span></div>' +
+      '<div class="x3dt">اقتراحات</div><div class="x3dmis" id="m3sug"></div>' +
+      '<label class="field" style="margin-top:12px"><span>ابحث بكل المكتبة (بالإنكليزي)</span><input class="input" id="m3q" dir="ltr" placeholder="curl, press, squat..."></label><div class="x3dmis" id="m3res"></div>' +
+      '<div class="row" style="margin-top:14px"><button class="btn gold" id="m3save">حفظ</button><button class="btn ghost" style="flex:none" id="m3none">بلا 3D</button></div>', function (b) {
+      function chip(x) { return '<button class="chip' + (x.id === cur ? ' on' : '') + '" data-m="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }
+      function preview() {
+        $('#m3cur', b).textContent = cur ? (C.byId[cur] || {}).name || cur : 'بلا 3D (بيضل زر اليوتيوب)';
+        $$('[data-m]', b).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-m') === cur); });
+        if (!cur) { GM_3D.stop(); $('#m3pv', b).innerHTML = '<div class="empty">هالتمرين بلا 3D.</div>'; return; }
+        $('#m3pv', b).innerHTML = GM_3D.panelHtml('', '', true);
+        GM_3D.run($('#m3pv', b), cur, sex);
+      }
+      function wire() { $$('[data-m]', b).forEach(function (x) { x.onclick = function () { cur = x.getAttribute('data-m'); preview(); }; }); }
+      var sug = m3dGuess(e, C); if (cur && C.byId[cur] && !sug.some(function (x) { return x.id === cur; })) sug.unshift(C.byId[cur]);
+      $('#m3sug', b).innerHTML = sug.map(chip).join('') || '<span class="muted">ما في اقتراحات، استعمل البحث.</span>';
+      $('#m3q', b).oninput = function () {
+        var q = this.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        $('#m3res', b).innerHTML = q.length ? C.list.filter(function (x) { var s = (x.id + ' ' + x.name).toLowerCase(); return q.every(function (w) { return s.indexOf(w) >= 0; }); }).slice(0, 30).map(chip).join('') : '';
+        wire();
+      };
+      $$('[data-sx]', b).forEach(function (x) { x.onclick = function () { sex = x.getAttribute('data-sx'); $$('[data-sx]', b).forEach(function (y) { y.classList.toggle('on', y === x); }); preview(); }; });
+      $('#m3none', b).onclick = function () { cur = ''; preview(); };
+      $('#m3save', b).onclick = function () {
+        var btn = this; btn.disabled = true;
+        S.rest('coach_exercises', 'id=eq.' + e.id, { method: 'PATCH', body: { m3d: cur || null } }).then(function () {
+          e.m3d = cur || null; GM_3D.stop(); G.closeSheet(); G.toast('انحفظ ✓ بيبين للمشتركين من أول فتحة'); if (done) done();
+        }).catch(function (er) { btn.disabled = false; G.toast(G.errText(er)); });
+      };
+      wire(); preview();
+    });
+  }
   var DISHES = null;
   function dishPage() {
     loading('dishes');
