@@ -578,7 +578,7 @@
       (swapped ? '<div class="note">بديل لليوم عن: ' + esc((D.ex[it.ex] || {}).name_ar || '') + '</div>' : '') +
       '<div class="specs"><div class="spec"><b>' + esc(it.sets || '-') + '</b><span>جولات</span></div><div class="spec"><b>' + esc(it.reps || '-') + '</b><span>عدّات</span></div><div class="spec"><b>' + esc(it.rest || '-') + '</b><span>راحة</span></div></div>' +
       (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + (e.tips ? '<div class="muted" style="font-size:13px;margin-bottom:10px;white-space:pre-line">' + esc(e.tips) + '</div>' : '') +
-      '<div class="acts">' + (window.GM_3D && GM_3D.has(e.id) ? '<button class="btn gold" data-x3d="' + e.id + '" data-vid="' + esc(vid || '') + '">🧍 الشرح 3D</button>' : vid ? '<a class="btn gold" target="_blank" rel="noopener" href="' + esc(vid) + '">▶ الشرح</a>' : '') +
+      '<div class="acts">' + (window.GM_3D && GM_3D.has(e.id, D.me) ? '<button class="btn gold" data-x3d="' + e.id + '" data-vid="' + esc(vid || '') + '">🧍 الشرح 3D</button>' : vid ? '<a class="btn gold" target="_blank" rel="noopener" href="' + esc(vid) + '">▶ الشرح</a>' : '') +
       '<button class="btn" data-log="' + e.id + '">' + (logged_ ? '✓ مسجّل' : isTimed(it) ? 'سجّل المدة' : 'سجّل أوزانك') + '</button>' +
       (restSecs(it.rest) ? '<button class="btn tm" data-rest="' + restSecs(it.rest) + '" aria-label="مؤقت الراحة">⏱</button>' : '') + '</div>' +
       (histOf(e.id).length ? '<button class="swapb" data-hist="' + e.id + '">📈 أوزانك السابقة بهالتمرين</button>' : '') +
