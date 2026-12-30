@@ -1,15 +1,20 @@
 /* GM Coach service worker: app shell network-first, fonts/images cache-first, API never cached. */
-var V = 'gmc-v50', IMG = 'gmc-img-v1';
-var SHELL = ['./', 'index.html', 'assets/styles.css?v=5', 'assets/core.js?v=5', 'assets/app.js?v=47', 'assets/app2.css?v=13', 'assets/foods.js?v=1', 'assets/body.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
+var V = 'gmc-v51', IMG = 'gmc-img-v1', M3D = 'gmc-3d-v1';
+var SHELL = ['./', 'index.html', 'assets/styles.css?v=5', 'assets/core.js?v=5', 'assets/app.js?v=48', 'assets/app2.css?v=13', 'assets/foods.js?v=1', 'assets/body.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
   'assets/fonts/cairo-arabic-400-normal.woff2', 'assets/fonts/cairo-arabic-700-normal.woff2', 'assets/fonts/cairo-arabic-900-normal.woff2', 'assets/fonts/sf-sports-night.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
-  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V && k !== IMG; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V && k !== IMG && k !== M3D; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
   var r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   if (u.pathname.indexOf('/object/authenticated/') >= 0) return;
+  /* 3D explanations: big files that never change for a given ?v, so cache-first in their own cache (kept across app updates) */
+  if (u.origin === location.origin && (u.pathname.indexOf('/assets/3d/') >= 0 || u.pathname.indexOf('/assets/gm3d.js') >= 0)) {
+    e.respondWith(caches.open(M3D).then(function (c) { return c.match(r).then(function (hit) { return hit || fetch(r).then(function (res) { if (res.ok) c.put(r, res.clone()); return res; }); }); }));
+    return;
+  }
   if (u.pathname.indexOf('/storage/v1/object/public/') >= 0 || /\.(woff2|png|webp|jpg)$/.test(u.pathname)) {
     e.respondWith(caches.open(IMG).then(function (c) { return c.match(r).then(function (hit) { return hit || fetch(r).then(function (res) { if (res.ok || res.type === 'opaque') c.put(r, res.clone()); return res; }); }); }));
     return;
