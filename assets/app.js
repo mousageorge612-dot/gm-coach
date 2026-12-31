@@ -579,16 +579,19 @@
       '<div class="specs"><div class="spec"><b>' + esc(it.sets || '-') + '</b><span>جولات</span></div><div class="spec"><b>' + esc(it.reps || '-') + '</b><span>عدّات</span></div><div class="spec"><b>' + esc(it.rest || '-') + '</b><span>راحة</span></div></div>' +
       (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + (e.tips ? '<div class="muted" style="font-size:13px;margin-bottom:10px;white-space:pre-line">' + esc(e.tips) + '</div>' : '') +
       '<div class="acts">' + (window.GM_3D && GM_3D.has(e) ? '<button class="btn gold" data-x3d="' + esc(e.m3d) + '" data-nm="' + esc(e.name_ar) + '" data-vid="' + esc(vid || '') + '">🧍 الشرح 3D</button>' : vid ? '<a class="btn gold" target="_blank" rel="noopener" href="' + esc(vid) + '">▶ الشرح</a>' : '') +
-      '<button class="btn" data-log="' + e.id + '">' + (logged_ ? '✓ مسجّل' : isTimed(it) ? 'سجّل المدة' : 'سجّل أوزانك') + '</button>' +
+      '<button class="btn" data-log="' + e.id + '">' + (logged_ ? '✓ مسجّل' : isTimed(it) ? 'سجّل المدة' : isBW(e) ? 'سجّل العدّات' : 'سجّل أوزانك') + '</button>' +
       (restSecs(it.rest) ? '<button class="btn tm" data-rest="' + restSecs(it.rest) + '" aria-label="مؤقت الراحة">⏱</button>' : '') + '</div>' +
       (histOf(e.id).length ? '<button class="swapb" data-hist="' + e.id + '">📈 أوزانك السابقة بهالتمرين</button>' : '') +
       '<button class="swapb" data-swap="' + dayIdx + '-' + i + '">↔ الجهاز مشغول؟ بدّل التمرين لليوم</button>';
-    if (openLog[e.id]) h += setsForm(e.id, parseInt(it.sets, 10) || 3, dayLogs[e.id] || [], isTimed(it), best, restSecs(it.rest));
+    if (openLog[e.id]) h += setsForm(e.id, parseInt(it.sets, 10) || 3, dayLogs[e.id] || [], logMode(e, it), best, restSecs(it.rest));
     return h + '</div></div>';
   }
   function N(x) { return parseFloat(String(x == null ? '' : x).replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
+  // George 2026-12-31: bodyweight ab exercises log reps only (no weight box). coach_exercises.bw overrides the default rule.
+  function isBW(e) { return e && (e.bw === true || (e.bw == null && e.muscle === 'بطن' && /وزن الجسم/.test(e.equipment || ''))); }
+  function logMode(e, it) { return isTimed(it) ? true : isBW(e) ? 'bw' : false; }
   function isTimed(it) { return /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
-  function fmtSet(s) { if (!s) return '-'; return s.t ? s.t + ' ث' : (s.w || '-') + '×' + (s.r || '-'); }
+  function fmtSet(s) { if (!s) return '-'; return s.t ? s.t + ' ث' : !s.w && s.r ? s.r + ' عدّة' : (s.w || '-') + '×' + (s.r || '-'); }
   /* personal record: best estimated 1RM (Epley w*(1+r/30)); for weightless sets, most reps; for timed, longest hold */
   function setScore(s, timed) {
     if (!s) return 0; var w = N(s.w), r = N(s.r), t = N(s.t);
@@ -641,7 +644,7 @@
      a ✓ per set turns green, saves and starts the rest timer automatically; + جولة adds a set. */
   function setsForm(id, n, cur, timed, best, rest) {
     var last = lastLog(id), ls = last ? (last.sets || []).filter(Boolean) : [];
-    var h = '<div class="sets" data-sets="' + id + '" data-timed="' + (timed ? 1 : 0) + '" data-rest="' + (rest || 0) + '">';
+    var h = '<div class="sets" data-sets="' + id + '" data-timed="' + (timed === true ? 1 : timed === 'bw' ? 'bw' : 0) + '" data-rest="' + (rest || 0) + '">';
     n = Math.max(n, cur.length);
     for (var s = 0; s < n; s++) h += setRow(s, cur[s] || {}, ls[s] || ls[ls.length - 1] || {}, timed);
     h += '</div><button class="btn sm" data-addset="' + id + '" style="margin-top:6px">+ جولة</button>';
@@ -652,7 +655,8 @@
   function setRow(s, v, p, timed) {
     var ph = function (x, d) { return x ? String(x) : d; }, ok = !!(v.w || v.r || v.t);
     return '<div class="gs' + (ok ? ' ok' : '') + '" data-k="' + s + '"><span class="gk">' + (s + 1) + '</span>' +
-      (timed ? '<input class="input" inputmode="numeric" data-t="' + s + '" value="' + esc(v.t || '') + '" placeholder="' + esc(ph(p.t, 'ثواني')) + '"><span class="muted">ث</span>'
+      (timed === true ? '<input class="input" inputmode="numeric" data-t="' + s + '" value="' + esc(v.t || '') + '" placeholder="' + esc(ph(p.t, 'ثواني')) + '"><span class="muted">ث</span>'
+        : timed === 'bw' ? '<input class="input" inputmode="numeric" data-r="' + s + '" value="' + esc(v.r || '') + '" placeholder="' + esc(ph(p.r, 'عدّات')) + '"><span class="muted">عدّة</span>'
         : '<input class="input" inputmode="decimal" data-w="' + s + '" value="' + esc(v.w || '') + '" placeholder="' + esc(ph(p.w, 'كغ')) + '"><span class="muted">×</span><input class="input" inputmode="numeric" data-r="' + s + '" value="' + esc(v.r || '') + '" placeholder="' + esc(ph(p.r, 'عدّات')) + '">') +
       '<button class="gok" data-gok aria-label="خلصت الجولة (اكبس مرة تانية للإلغاء)">✓</button></div>';
   }
@@ -728,7 +732,7 @@
         return G.toast('انلغت الجولة ' + (+row.getAttribute('data-k') + 1));
       }
       $$('input', row).forEach(function (inp) { if (!inp.value.trim() && /\d/.test(inp.placeholder)) inp.value = inp.placeholder; });
-      if (!$$('input', row).some(function (inp) { return inp.value.trim(); })) return G.toast('اكتب الوزن والعدّات أول');
+      if (!$$('input', row).some(function (inp) { return inp.value.trim(); })) return G.toast(box.getAttribute('data-timed') === 'bw' ? 'اكتب العدّات أول' : 'اكتب الوزن والعدّات أول');
       row.classList.add('ok'); saveSets(id);
       var r = +box.getAttribute('data-rest'); if (r) startTimer(r);
       var nx = row.nextElementSibling && $('input', row.nextElementSibling); if (nx) nx.focus({ preventScroll: true });
@@ -736,7 +740,7 @@
   }
   function saveSets(id) {
     var box = $('[data-sets="' + id + '"]'); if (!box) return;
-    var sets = [], timed = box.getAttribute('data-timed') === '1';
+    var sets = [], timed = box.getAttribute('data-timed') === '1', bwm = box.getAttribute('data-timed') === 'bw';
     $$('[data-w]', box).forEach(function (inp) { var s = +inp.getAttribute('data-w'); sets[s] = sets[s] || {}; sets[s].w = inp.value.trim(); });
     $$('[data-t]', box).forEach(function (inp) { var s = +inp.getAttribute('data-t'); sets[s] = sets[s] || {}; sets[s].t = inp.value.trim(); });
     $$('[data-r]', box).forEach(function (inp) { var s = +inp.getAttribute('data-r'); sets[s] = sets[s] || {}; sets[s].r = inp.value.trim(); });
@@ -745,7 +749,7 @@
     D.logs = D.logs.filter(function (l) { return !(l.day === t && l.exercise_id === +id); }); D.logs.unshift({ day: t, exercise_id: +id, sets: sets }); saveCache();
     S.upsert('coach_logs', row, 'client_id,day,exercise_id').catch(function () { G.toast('ما انحفظ، تأكد من الإنترنت'); });
     var card = $('.ex[data-ex="' + id + '"]'), on = sets.some(function (s) { return s && (s.w || s.r || s.t); });
-    if (card) { card.classList.toggle('done', on); var b = $('[data-log="' + id + '"]', card); if (b) b.textContent = on ? '✓ مسجّل' : $('[data-t]', box) ? 'سجّل المدة' : 'سجّل أوزانك'; }
+    if (card) { card.classList.toggle('done', on); var b = $('[data-log="' + id + '"]', card); if (b) b.textContent = on ? '✓ مسجّل' : $('[data-t]', box) ? 'سجّل المدة' : bwm ? 'سجّل العدّات' : 'سجّل أوزانك'; }
     // personal record (only when there IS an earlier record to beat)
     var now = bestOf(sets, timed), c = todayC(); c.prs = c.prs || [];
     if (prev.v > 0 && now.v > prev.v * 1.001 && c.prs.indexOf(+id) < 0) {
@@ -1345,7 +1349,7 @@
       var box = $('[data-sets="' + b.getAttribute('data-addset') + '"]'), k = $$('.gs', box).length, last = box.lastElementChild, ph = {};
       if (last) $$('input', last).forEach(function (i) { ph[i.hasAttribute('data-w') ? 'w' : i.hasAttribute('data-r') ? 'r' : 't'] = i.value || i.placeholder; });
       var num = function (x) { return /\d/.test(x || '') ? x : ''; };
-      box.insertAdjacentHTML('beforeend', setRow(k, {}, { w: num(ph.w), r: num(ph.r), t: num(ph.t) }, box.getAttribute('data-timed') === '1'));
+      box.insertAdjacentHTML('beforeend', setRow(k, {}, { w: num(ph.w), r: num(ph.r), t: num(ph.t) }, box.getAttribute('data-timed') === '1' ? true : box.getAttribute('data-timed') === 'bw' ? 'bw' : false));
       bindSets(box); var ni = $('.gs:last-child input', box); if (ni) ni.focus();
     }; });
     $$('button[data-rest]').forEach(function (b) { b.onclick = function () { startTimer(+b.getAttribute('data-rest')); }; });
