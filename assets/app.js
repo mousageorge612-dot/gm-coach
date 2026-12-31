@@ -571,7 +571,7 @@
   function exCard(it, i, dayLogs, prs) {
     var e = effEx(it, dayIdx, i), swapped = e.id !== it.ex;
     var img = exImg(e), vid = (!swapped && it.video) || exVid(e), logged_ = (dayLogs[e.id] || []).some(function (s) { return s && (s.w || s.r || s.t); });
-    var best = bestBefore(e.id, isTimed(it)), pr = prs.indexOf(e.id) >= 0;
+    var best = bestBefore(e.id, isTimed(it, e)), pr = prs.indexOf(e.id) >= 0;
     var h = '<div class="ex' + (logged_ ? ' done' : '') + '" data-ex="' + e.id + '">' +
       '<div class="pic">' + (img ? '<img loading="lazy" src="' + esc(img) + '" alt="' + esc(e.name_ar) + '">' : '<span class="no">بدون صورة</span>') + '<span class="num">' + (i + 1) + '</span>' + (window.GM_BODY && GM_BODY.has(e) ? (function () { var r = GM_BODY.of(e); return '<span class="exbody" title="' + esc(r.p.map(function (k) { return MUSN[k]; }).join('، ')) + '">' + GM_BODY.svg(r.p, r.s, { h: 64 }) + '</span>'; })() : '') + (pr ? '<span class="prb">🏆 رقم قياسي</span>' : '') + '</div>' +
       '<div class="body"><div class="nm">' + esc(e.name_ar) + '</div>' + (e.name_en ? '<div class="nmen">' + esc(e.name_en) + '</div>' : '') +
@@ -579,7 +579,7 @@
       '<div class="specs"><div class="spec"><b>' + esc(it.sets || '-') + '</b><span>جولات</span></div><div class="spec"><b>' + esc(it.reps || '-') + '</b><span>عدّات</span></div><div class="spec"><b>' + esc(it.rest || '-') + '</b><span>راحة</span></div></div>' +
       (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + (e.tips ? '<div class="muted" style="font-size:13px;margin-bottom:10px;white-space:pre-line">' + esc(e.tips) + '</div>' : '') +
       '<div class="acts">' + (window.GM_3D && GM_3D.has(e) ? '<button class="btn gold" data-x3d="' + esc(e.m3d) + '" data-nm="' + esc(e.name_ar) + '" data-vid="' + esc(vid || '') + '">🧍 الشرح 3D</button>' : vid ? '<a class="btn gold" target="_blank" rel="noopener" href="' + esc(vid) + '">▶ الشرح</a>' : '') +
-      '<button class="btn" data-log="' + e.id + '">' + (logged_ ? '✓ مسجّل' : isTimed(it) ? 'سجّل المدة' : isBW(e) ? 'سجّل العدّات' : 'سجّل أوزانك') + '</button>' +
+      '<button class="btn" data-log="' + e.id + '">' + (logged_ ? '✓ مسجّل' : isTimed(it, e) ? 'سجّل المدة' : isBW(e) ? 'سجّل العدّات' : 'سجّل أوزانك') + '</button>' +
       (restSecs(it.rest) ? '<button class="btn tm" data-rest="' + restSecs(it.rest) + '" aria-label="مؤقت الراحة">⏱</button>' : '') + '</div>' +
       (histOf(e.id).length ? '<button class="swapb" data-hist="' + e.id + '">📈 أوزانك السابقة بهالتمرين</button>' : '') +
       '<button class="swapb" data-swap="' + dayIdx + '-' + i + '">↔ الجهاز مشغول؟ بدّل التمرين لليوم</button>';
@@ -589,8 +589,9 @@
   function N(x) { return parseFloat(String(x == null ? '' : x).replace(/[\u0660-\u0669]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[\u06F0-\u06F9]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
   // George 2026-12-31: bodyweight ab exercises log reps only (no weight box). coach_exercises.bw overrides the default rule.
   function isBW(e) { return e && (e.bw === true || (e.bw == null && e.muscle === 'بطن' && /وزن الجسم/.test(e.equipment || ''))); }
-  function logMode(e, it) { return isTimed(it) ? true : isBW(e) ? 'bw' : false; }
-  function isTimed(it) { return /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
+  function logMode(e, it) { return isTimed(it, e) ? true : isBW(e) ? 'bw' : false; }
+  // George 2026-12-31: hold exercises (plank...) always log seconds: coach_exercises.hold
+  function isTimed(it, e) { return !!(e && e.hold) || /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
   function fmtSet(s) { if (!s) return '-'; return s.t ? s.t + ' ث' : !s.w && s.r ? s.r + ' عدّة' : (s.w || '-') + '×' + (s.r || '-'); }
   /* personal record: best estimated 1RM (Epley w*(1+r/30)); for weightless sets, most reps; for timed, longest hold */
   function setScore(s, timed) {
