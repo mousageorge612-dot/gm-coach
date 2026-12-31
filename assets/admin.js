@@ -117,6 +117,7 @@
   function gN(x) { return parseFloat(String(x == null ? '' : x).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 0x6F0; }).replace(/[٫,]/, '.')) || 0; }
   function gTimed(it) { return /\d\s*ث|ثاني|ثوان|دقيق|sec|min/i.test(String(it.reps || '')); }
   function gRest(it) { var s = String(it.rest || ''), m = s.match(/\d+(\.\d+)?/); if (!m) return 90; var v = parseFloat(m[0]); return /د|min/i.test(s) && v < 10 ? Math.round(v * 60) : v; }
+  function isBW(e) { return e && (e.bw === true || (e.bw == null && e.muscle === 'بطن' && /وزن الجسم/.test(e.equipment || ''))); }
   function gScore(s, timed) { if (!s) return 0; var w = gN(s.w), r = gN(s.r), t = gN(s.t); return timed ? t : w > 0 ? w * (1 + r / 30) : r; }
   function gSet(s, timed) { if (!s) return ''; return timed ? (s.t ? gN(s.t) + 'ث' : '') : (s.w || s.r ? (gN(s.w) ? gN(s.w) + '×' : '') + (gN(s.r) || '-') : ''); }
   function gPh(v, d) { return v && gN(v) ? String(gN(v)) : (v || d); }
@@ -191,7 +192,7 @@
       '<div class="chips" style="margin-top:10px">' + ds.map(function (x, i) { return '<button class="chip' + (i === GYM.di ? ' on' : '') + '" data-gd="' + i + '">' + esc(x.title || ('اليوم ' + (i + 1))) + '</button>'; }).join('') + '</div>';
     if (d.notes) h += '<p class="muted" style="font-size:13.5px">' + esc(d.notes) + '</p>';
     (d.items || []).forEach(function (it, i) {
-      var e = gEx(it, i), timed = gTimed(it), last = gLast(e.id), tod = gToday(e.id), n = Math.max(parseInt(it.sets, 10) || 3, tod.length), img = g === 'female' ? (e.image_female || e.image_male) : (e.image_male || e.image_female);
+      var e = gEx(it, i), timed = gTimed(it), bwm = !timed && isBW(e), last = gLast(e.id), tod = gToday(e.id), n = Math.max(parseInt(it.sets, 10) || 3, tod.length), img = g === 'female' ? (e.image_female || e.image_male) : (e.image_male || e.image_female);
       var ls = last ? last.sets.filter(function (s) { return s && (s.w || s.r || s.t); }) : [];
       h += '<div class="gx" data-gi="' + i + '" data-ex="' + e.id + '" data-timed="' + (timed ? 1 : 0) + '" data-rest="' + gRest(it) + '">' +
         '<div class="gh">' + (img ? '<img src="' + esc(G.media(img)) + '" alt="" loading="lazy">' : '<div class="gimg0">' + (i + 1) + '</div>') +
@@ -204,6 +205,7 @@
         var s = tod[k] || {}, p = ls[k] || ls[ls.length - 1] || {}, ok = !!(s.w || s.r || s.t);
         h += '<div class="gs' + (ok ? ' ok' : '') + '" data-k="' + k + '"><span class="gk">' + (k + 1) + '</span>' +
           (timed ? '<input class="input" inputmode="decimal" data-f="t" value="' + esc(s.t || '') + '" placeholder="' + esc(gPh(p.t, 'ثواني')) + '"><span class="muted">ث</span>'
+            : bwm ? '<input class="input" inputmode="numeric" data-f="r" value="' + esc(s.r || '') + '" placeholder="' + esc(gPh(p.r, 'عدّات')) + '"><span class="muted">عدّة</span>'
             : '<input class="input" inputmode="decimal" data-f="w" value="' + esc(s.w || '') + '" placeholder="' + esc(gPh(p.w, 'كغ')) + '"><span class="muted">×</span><input class="input" inputmode="numeric" data-f="r" value="' + esc(s.r || '') + '" placeholder="' + esc(gPh(p.r, 'عدّات')) + '">') +
           '<button class="gok" data-gok aria-label="خلصت الجولة">✓</button></div>';
       }
@@ -804,6 +806,7 @@
           '<label class="btn sm block">رفع صورة من الجهاز<input type="file" accept="image/*" data-up="' + g[0] + '" hidden></label>' +
           '<input class="input" style="margin-top:6px" dir="ltr" name="video_' + g[0] + '" placeholder="رابط فيديو الشرح (يوتيوب)" value="' + esc(e['video_' + g[0]] || '') + '"></div>';
       }).join('') + '</div>' +
+      '<label class="check" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="bw"' + (isBW(e) ? ' checked' : '') + '> بوزن الجسم: المشترك بيسجّل عدّات بس (بلا خانة وزن)</label>' +
       '<label class="field" style="margin-top:10px"><span>مجموعة البدائل (التمارين اللي بتطلع كبديل إذا الجهاز مشغول)</span><select class="input" name="pattern">' + patOpts(e) + '</select></label>' +
       '<label class="field" style="margin-top:10px"><span>نصائح الأداء (بتظهر تحت التمرين، اختياري)</span><textarea class="input" name="tips" rows="2">' + esc(e.tips || '') + '</textarea></label>' +
       '<div class="row"><button class="btn gold">حفظ</button>' + (isNew ? '' : '<button type="button" class="btn danger" style="flex:none" id="xd">حذف</button>') + '</div></form>', function (b) {
@@ -819,7 +822,7 @@
       f.onsubmit = function (ev) {
         ev.preventDefault(); var btn = f.querySelector('button.gold'); btn.disabled = true; btn.textContent = 'عم يحفظ…';
         var row = { name_ar: f.name_ar.value.trim(), name_en: f.name_en.value.trim() || null, muscle: f.muscle.value || null, equipment: f.equipment.value.trim() || null,
-          video_male: f.video_male.value.trim() || null, video_female: f.video_female.value.trim() || null, tips: f.tips.value.trim() || null, pattern: f.pattern.value === '+' ? 'p' + Date.now().toString(36) : (f.pattern.value || null), updated_at: new Date().toISOString() };
+          video_male: f.video_male.value.trim() || null, video_female: f.video_female.value.trim() || null, tips: f.tips.value.trim() || null, bw: f.bw.checked, pattern: f.pattern.value === '+' ? 'p' + Date.now().toString(36) : (f.pattern.value || null), updated_at: new Date().toISOString() };
         var first = isNew ? S.rest('coach_exercises', '', { method: 'POST', body: row, headers: { Prefer: 'return=representation' } }).then(function (r) { return r[0]; }) : Promise.resolve(e);
         first.then(function (saved) {
           var ups = Object.keys(pending).map(function (g) {
