@@ -1,5 +1,5 @@
 /* GM Coach service worker: app shell network-first, fonts/images cache-first, API never cached. */
-var V = 'gmc-v53', IMG = 'gmc-img-v1', M3D = 'gmc-3d-v1';
+var V = 'gmc-v54', IMG = 'gmc-img-v1', M3D = 'gmc-3d-v1';
 var SHELL = ['./', 'index.html', 'assets/styles.css?v=5', 'assets/core.js?v=5', 'assets/app.js?v=50', 'assets/app2.css?v=13', 'assets/foods.js?v=1', 'assets/body.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
   'assets/fonts/cairo-arabic-400-normal.woff2', 'assets/fonts/cairo-arabic-700-normal.woff2', 'assets/fonts/cairo-arabic-900-normal.woff2', 'assets/fonts/sf-sports-night.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
@@ -20,8 +20,14 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (u.origin !== location.origin || u.pathname.indexOf('/admin') === 0) return;
-  e.respondWith(fetch(r).then(function (res) { var cp = res.clone(); caches.open(V).then(function (c) { c.put(r, cp); }); return res; })
-    .catch(function () { return caches.match(r).then(function (hit) { return hit || caches.match('index.html'); }); }));
+  /* Network first, but on weak internet (no answer in 3 s) serve the saved copy so the app never sits on a black screen. */
+  var net = fetch(r).then(function (res) { if (res.ok) { var cp = res.clone(); caches.open(V).then(function (c) { c.put(r, cp); }); } return res; });
+  var saved = function () { return caches.match(r).then(function (hit) { return hit || caches.match('index.html'); }); };
+  e.respondWith(new Promise(function (ok) {
+    var done = false, t = setTimeout(function () { saved().then(function (hit) { if (hit && !done) { done = true; ok(hit); } }); }, 3000);
+    net.then(function (res) { if (!done) { done = true; clearTimeout(t); ok(res); } })
+      .catch(function () { saved().then(function (hit) { if (!done) { done = true; clearTimeout(t); ok(hit || Response.error()); } }); });
+  }));
 });
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
