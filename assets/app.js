@@ -53,11 +53,12 @@
       S.rest('coach_checkins', 'select=day,data&client_id=eq.' + uid + '&day=gte.' + since + '&order=day.desc'),
       S.rest('coach_logs', 'select=day,exercise_id,sets&client_id=eq.' + uid + '&order=day.desc&limit=600'),
       S.rest('coach_dishes', 'select=slug,name_ar,keywords,image,recipe,video&order=sort').catch(function () { return D && D.dishes || []; }),
-      S.rest('coach_push_sent', 'select=created_at,kind,title,body&client_id=eq.' + uid + '&created_at=gte.' + G.addDays(G.today(), -30) + '&order=created_at.desc&limit=300').catch(function () { return D && D.notifs || []; })
+      S.rest('coach_push_sent', 'select=created_at,kind,title,body&client_id=eq.' + uid + '&created_at=gte.' + G.addDays(G.today(), -30) + '&order=created_at.desc&limit=300').catch(function () { return D && D.notifs || []; }),
+      S.rest('coach_meal_reminders', 'select=enabled&client_id=eq.' + uid).catch(function () { return null; })
     ]).then(function (r) {
       var me = r[0] && r[0][0];
       if (!me) { $('#app').innerHTML = '<div class="login"><img class="logo" src="' + IMG + 'logo.png" alt="GM"><p class="empty">حسابك مو مفعّل بالتطبيق بعد. تواصل مع الكوتش جورج.</p><button class="btn" id="lo">تسجيل خروج</button></div>'; $('#lo').onclick = logout; return; }
-      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [], notifs: nfDedup(r[5] || []) }; dishRx = null;
+      var n = { me: me, training: null, nutrition: null, ex: {}, checkins: {}, logs: r[3] || [], dishes: r[4] || [], notifs: nfDedup(r[5] || []), mealRem: r[6] ? !!(r[6][0] && r[6][0].enabled) : !!(D && D.mealRem) }; dishRx = null;
       (r[1] || []).forEach(function (p) { n[p.kind] = p; });
       (r[2] || []).forEach(function (c) { n.checkins[c.day] = c.data || {}; });
       // keep today's unsaved local edits (autosave may still be pending)
@@ -1277,6 +1278,19 @@
     if (!('Notification' in window)) return '<div class="muted" style="font-size:13px;margin-top:8px">هالمتصفح ما بيدعم الإشعارات. على الآيفون: افتح الرابط من Safari وضيفو عالشاشة الرئيسية.</div>';
     return '<div class="row" style="margin-top:8px"><span>الإشعارات: خلص الراحة + تذكير التمرين والتقرير</span><button class="btn sm' + (Notification.permission === 'granted' ? ' gold' : '') + '" id="ntf" style="flex:0 0 auto">' + (Notification.permission === 'granted' ? 'مفعّل' : Notification.permission === 'denied' ? 'ممنوع' : 'فعّل') + '</button></div>';
   }
+  /* George 2027-01-01: optional meal reminders, a push 10 min before each meal time of the nutrition plan
+     (table coach_meal_reminders, sent by edge function coach-meal-push every 5 min). Only for clients who turn it on. */
+  function mealRow() {
+    var ms = (D.nutrition && D.nutrition.data && D.nutrition.data.meals) || [];
+    if (!ms.some(function (m) { return /\d/.test(m.time || ''); })) return '';
+    var on = !!D.mealRem;
+    return '<div class="row" style="margin-top:8px"><span>🍽️ ذكّرني قبل كل وجبة بـ10 دقايق</span><button class="btn sm' + (on ? ' gold' : '') + '" id="mrem" style="flex:0 0 auto">' + (on ? 'مفعّل' : 'فعّل') + '</button></div>';
+  }
+  function mealRemSet(on) {
+    return S.upsert('coach_meal_reminders', { client_id: S.a.uid, enabled: on, updated_at: new Date().toISOString() }, 'client_id').then(function () {
+      D.mealRem = on; saveCache(); render(); G.toast(on ? 'تمام، رح يوصلك تذكير قبل كل وجبة بـ10 دقايق ✓' : 'وقّفنا تذكير الوجبات');
+    }).catch(function () { G.toast('ما انحفظ، تأكد من الإنترنت'); });
+  }
   /* George 2026-12-29: notification history. Every push the client was sent (or would have been sent with no device)
      is logged in coach_push_sent; the bell lists them, with a red count until opened (seen time kept per device). */
   function nfDedup(rows) {
@@ -1318,7 +1332,7 @@
       '<a class="btn gold block" style="margin-bottom:10px" target="_blank" rel="noopener" href="' + waLink('مرحبا كوتش جورج، أنا ' + m.name) + '">راسل الكوتش على واتساب</a>' +
       '<div class="card"><div class="h2" style="font-size:16px">الصوت والإشعارات</div>' +
       (AS ? '' : '<div class="row" style="margin-bottom:8px"><span>الإشعارات السابقة' + (nfUnread() ? ' <span class="nfdot">' + nfUnread() + ' جديد</span>' : '') + '</span><button class="btn sm" id="nfall" style="flex:0 0 auto">افتح</button></div>') +
-      '<div class="row"><span>صوت لما تخلص الراحة</span><button class="btn sm' + (soundOn() ? ' gold' : '') + '" id="snd" style="flex:0 0 auto">' + (soundOn() ? 'شغّال' : 'مطفى') + '</button></div>' + notifRow() + '</div>' +
+      '<div class="row"><span>صوت لما تخلص الراحة</span><button class="btn sm' + (soundOn() ? ' gold' : '') + '" id="snd" style="flex:0 0 auto">' + (soundOn() ? 'شغّال' : 'مطفى') + '</button></div>' + notifRow() + mealRow() + '</div>' +
       '<button class="btn block" style="margin-bottom:10px" id="pw">تغيير كلمة المرور</button>' +
       '<button class="btn block" style="margin-bottom:10px" id="rf">تحديث الخطة</button>' +
       '<button class="btn block danger" id="lo">تسجيل خروج</button>' +
@@ -1404,6 +1418,16 @@
     var ntf = $('#ntf'); if (ntf) ntf.onclick = function () {
       if (Notification.permission === 'denied') return G.toast('الإشعارات ممنوعة من إعدادات المتصفح، فعّلها من هناك');
       Notification.requestPermission().then(function (p) { G.toast(p === 'granted' ? 'تفعّلت الإشعارات ✓' : 'ما تفعّلت'); render(); if (p === 'granted') pushSub(true); });
+    };
+    var mr = $('#mrem'); if (mr) mr.onclick = function () {
+      if (D.mealRem) return mealRemSet(false);
+      if (NATIVE) { if (!nativeOn()) { G.toast('فعّل الإشعارات أول'); return nativeLoginSheet(); } return mealRemSet(true); }
+      if (!('Notification' in window)) return G.toast('هالمتصفح ما بيدعم الإشعارات. على الآيفون: افتح الرابط من Safari وضيفو عالشاشة الرئيسية.');
+      if (Notification.permission === 'denied') return G.toast('الإشعارات ممنوعة من إعدادات المتصفح، فعّلها من هناك');
+      Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') return G.toast('لازم تسمح بالإشعارات ليوصلك التذكير');
+        mealRemSet(true); pushSub(false);
+      });
     };
     var nn = $('#ntf-n'); if (nn) nn.onclick = function () { if (NATIVE.requestPermission) try { NATIVE.requestPermission(); } catch (e) {} if (!nativeOn()) nativeLoginSheet(); else G.toast('مفعّلة ✓'); };
     var nt = $('#ntf-t'); if (nt) nt.onclick = function () { try { NATIVE.notify('إشعار تجربة ✅', 'الإشعارات شغالة على جهازك.'); } catch (e) {} };

@@ -170,6 +170,9 @@
           return '<button class="ph up' + (cur[p[0]] ? ' has' : '') + '" data-up="' + p[0] + '"' + (cur[p[0]] ? ' data-p="' + esc(cur[p[0]]) + '"' : '') + '><b>' + (cur[p[0]] ? '↻' : '+') + '</b><span>' + p[1] + '</span></button>';
         }).join('') + '</div><input type="file" accept="image/*" id="ph-file" hidden>';
       }
+      var baOk = dates.length >= 2 && diffDays(first, last) >= 21;
+      if (baOk) h += '<button class="btn gold block babtn" id="ba-open"><b>✨ قبل وبعد</b><small>قارن صور البداية بآخر صور، وشارك صورة التحوّل</small></button>';
+      else if (dates.length && !o.coach) h += '<div class="balock">🔒 قبل وبعد: بيفتح لما ترفع صورك الجديدة بعد 4 أسابيع من صور البداية</div>';
       if (dates.length) h += '<div class="phh">' + dates.map(function (d) {
         var wk = Math.round(diffDays(first, d) / 7);
         return '<div class="phd"><b dir="ltr">' + d + '</b> <span class="muted">' + (d === first ? 'البداية' : 'بعد ' + wk + ' أسبوع') + '</span></div><div class="phg">' + POSES.map(function (p) {
@@ -227,6 +230,7 @@
           };
         });
       }
+      var bo = $('#ba-open', el); if (bo) bo.onclick = function () { beforeAfter(S, uid, sets, dates.slice().reverse(), o); };
       var di = $('#ph-date', el); if (di) di.onchange = function () { if (di.value) { upDate = di.value; draw(rows); } };
       var fi = $('#ph-file', el), pose = null;
       $$('[data-up]', el).forEach(function (b) { b.onclick = function () { pose = b.getAttribute('data-up'); fi.value = ''; fi.click(); }; });
@@ -244,6 +248,119 @@
     }
     el.innerHTML = '<div class="spinner"></div>';
     return load();
+  }
+
+  /* George 2027-01-01: «قبل وبعد» after the first 4 weeks of photos. Full screen: drag slider or side by side,
+     pose + dates pickers, weeks and weight change (nearest check-in weight within 10 days), and a branded 1080x1350 image to save/share.
+     قبل is on the RIGHT (Arabic reading order). dates = oldest first. */
+  function beforeAfter(S, uid, sets, dates, o) {
+    var A = dates[0], B = dates[dates.length - 1], pose = 'front', mode = 'slide', pos = 50, W = [], url = {};
+    var ov = document.createElement('div'); ov.className = 'ba'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    document.body.appendChild(ov); document.body.classList.add('noscroll');
+    function close() { ov.remove(); document.body.classList.remove('noscroll'); }
+    function common() { return POSES.filter(function (p) { return sets[A][p[0]] && sets[B][p[0]]; }); }
+    function wAt(d) {
+      var best = null; W.forEach(function (r) { var w = parseFloat(r.w != null ? r.w : r.data && r.data.weight), k = Math.abs(diffDays(d, r.day)); if (w && k <= 10 && (!best || k < best.k)) best = { k: k, w: w }; });
+      return best && best.w;
+    }
+    function lbl(d) { return d === dates[0] ? 'البداية' : 'بعد ' + Math.round(diffDays(dates[0], d) / 7) + ' أسبوع'; }
+    function weeks() { var n = Math.round(diffDays(A, B) / 7); return n === 1 ? 'أسبوع' : n === 2 ? 'أسبوعين' : n + (n <= 10 ? ' أسابيع' : ' أسبوع'); }
+    function img(path) { return url[path] ? Promise.resolve(url[path]) : S.blobUrl(PB, path).then(function (u) { url[path] = u; return u; }); }
+    function opts(sel) { return dates.map(function (d) { return '<option value="' + d + '"' + (d === sel ? ' selected' : '') + '>' + d + ' · ' + lbl(d) + '</option>'; }).join(''); }
+    function draw(first) {
+      var cp = common(); if (cp.length && !cp.some(function (p) { return p[0] === pose; })) pose = cp[0][0];
+      var wa = wAt(A), wb = wAt(B), dw = wa && wb ? Math.round((wb - wa) * 10) / 10 : null;
+      ov.innerHTML = '<div class="ba-top"><button class="ba-x" aria-label="إغلاق">✕</button><b>قبل وبعد</b><span class="en">GM COACH</span></div><div class="ba-body">' +
+        (cp.length ? '<div class="chips ba-poses">' + cp.map(function (p) { return '<button class="chip' + (p[0] === pose ? ' on' : '') + '" data-pose="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+          (mode === 'slide'
+            ? '<div class="ba-stage" dir="ltr" style="--p:' + pos + '%"><img class="ba-im" data-k="b" alt="بعد"><div class="ba-clip"><img class="ba-im" data-k="a" alt="قبل"></div><div class="ba-h"><i>⟷</i></div>' +
+              '<span class="ba-l r">قبل <small dir="ltr">' + A + '</small></span><span class="ba-l l">بعد <small dir="ltr">' + B + '</small></span></div><p class="ba-tip">اسحب الخط يمين وشمال</p>'
+            : '<div class="ba-sbs"><figure><img class="ba-im" data-k="a" alt="قبل"><figcaption>قبل <small dir="ltr">' + A + '</small></figcaption></figure><figure><img class="ba-im" data-k="b" alt="بعد"><figcaption>بعد <small dir="ltr">' + B + '</small></figcaption></figure></div>')
+          : '<div class="empty">ما في وضعية مشتركة بين هالتاريخين. اختار تواريخ تانية.</div>') +
+        '<div class="ba-seg"><button data-mode="slide" class="' + (mode === 'slide' ? 'on' : '') + '">سلايدر</button><button data-mode="sbs" class="' + (mode === 'sbs' ? 'on' : '') + '">جنب بعض</button></div>' +
+        '<div class="ba-stats"><div><small>المدة</small><b>' + weeks() + '</b></div>' +
+          (dw !== null ? '<div><small>الوزن</small><b dir="ltr">' + wa + ' → ' + wb + '</b></div><div class="' + (dw < 0 ? 'dn' : dw > 0 ? 'up' : '') + '"><small>الفرق</small><b dir="ltr">' + (dw > 0 ? '+' : '') + dw + ' كغ</b></div>' : '<div><small>الوزن</small><b class="muted" style="font-size:13px">سجّل وزنك بالمتابعة ليبيّن هون</b></div>') + '</div>' +
+        '<div class="grid2"><label class="field"><span>قبل</span><select class="input" id="ba-a">' + opts(A) + '</select></label><label class="field"><span>بعد</span><select class="input" id="ba-b">' + opts(B) + '</select></label></div>' +
+        (cp.length ? '<button class="btn gold block" id="ba-save">📤 احفظ صورة المقارنة</button>' : '') +
+        (o.coach ? '' : '<p class="muted" style="font-size:12px;text-align:center;margin:8px 0 0">الصورة بتنحفظ عندك بس، وإنت بتقرر إذا بدك تشاركها.</p>') + '</div>';
+      $('.ba-x', ov).onclick = close;
+      $$('[data-pose]', ov).forEach(function (b) { b.onclick = function () { pose = b.getAttribute('data-pose'); draw(); }; });
+      $$('[data-mode]', ov).forEach(function (b) { b.onclick = function () { mode = b.getAttribute('data-mode'); draw(); }; });
+      $('#ba-a', ov).onchange = function () { A = this.value; if (A > B) { var t = A; A = B; B = t; } draw(); };
+      $('#ba-b', ov).onchange = function () { B = this.value; if (A > B) { var t = A; A = B; B = t; } draw(); };
+      if (!cp.length) return;
+      $$('.ba-im', ov).forEach(function (im) { img(sets[im.getAttribute('data-k') === 'a' ? A : B][pose]).then(function (u) { im.src = u; }).catch(function () {}); });
+      var st = $('.ba-stage', ov);
+      if (st) {
+        var set = function (x) { pos = Math.max(0, Math.min(100, x)); st.style.setProperty('--p', pos + '%'); }, down = false;
+        var at = function (e) { var r = st.getBoundingClientRect(); set((e.clientX - r.left) / r.width * 100); };
+        st.addEventListener('pointerdown', function (e) { down = true; st.setPointerCapture && st.setPointerCapture(e.pointerId); at(e); });
+        st.addEventListener('pointermove', function (e) { if (down) at(e); });
+        st.addEventListener('pointerup', function () { down = false; }); st.addEventListener('pointercancel', function () { down = false; });
+        /* one sweep on open so the client sees it moves */
+        if (first && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          var t0 = null, k = [50, 78, 22, 50];
+          var step = function (ts) { if (!t0) t0 = ts; var f = (ts - t0) / 1400; if (f >= 1 || down) { if (!down) set(50); return; } var i = Math.min(2, Math.floor(f * 3)), g = f * 3 - i; g = g < .5 ? 2 * g * g : 1 - Math.pow(-2 * g + 2, 2) / 2; set(k[i] + (k[i + 1] - k[i]) * g); requestAnimationFrame(step); };
+          setTimeout(function () { requestAnimationFrame(step); }, 450);
+        }
+      }
+      $('#ba-save', ov).onclick = function () { save(wa, wb, dw); };
+    }
+    function load(u) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = no; i.src = u; }); }
+    function cover(c, im, x, y, w, h) {
+      var s = Math.max(w / im.width, h / im.height), sw = w / s, sh = h / s;
+      c.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h);
+    }
+    function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+    function save(wa, wb, dw) {
+      var b = $('#ba-save', ov); b.disabled = true; b.textContent = 'عم تتجهّز الصورة...';
+      var fonts = document.fonts && document.fonts.load ? Promise.all(['900 64px Cairo, -apple-system, "Segoe UI", sans-serif', '700 34px Cairo, -apple-system, "Segoe UI", sans-serif', '40px "SF Sports Night"'].map(function (f) { return document.fonts.load(f, 'قبل GM'); })).catch(function () {}) : Promise.resolve();
+      Promise.all([img(sets[A][pose]).then(load), img(sets[B][pose]).then(load), load('/assets/img/logo.png').catch(function () { return null; }), fonts]).then(function (r) {
+        var cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; var c = cv.getContext('2d'), G = '#ffb800';
+        c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, 1080, 1350);
+        var g = c.createRadialGradient(540, 1350, 50, 540, 1350, 900); g.addColorStop(0, 'rgba(255,184,0,.16)'); g.addColorStop(1, 'rgba(255,184,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 1080, 1350);
+        if (r[2]) { var lh = 74, lw = r[2].width * lh / r[2].height; c.drawImage(r[2], 60, 48, lw, lh); }
+        c.direction = 'rtl'; c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '900 52px Cairo, -apple-system, "Segoe UI", sans-serif'; c.fillText('رحلة التحوّل', 1020, 104);
+        var PW = 474, PH = 632, PY = 170, XR = 1080 - 60 - PW, XL = 60;
+        [[r[0], XR, 'قبل', A], [r[1], XL, 'بعد', B]].forEach(function (q, i) {
+          c.save(); rr(c, q[1], PY, PW, PH, 28); c.clip(); cover(c, q[0], q[1], PY, PW, PH);
+          var sh = c.createLinearGradient(0, PY + PH - 170, 0, PY + PH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.78)'); c.fillStyle = sh; c.fillRect(q[1], PY + PH - 170, PW, 170); c.restore();
+          c.lineWidth = 4; c.strokeStyle = i ? G : 'rgba(255,255,255,.25)'; rr(c, q[1], PY, PW, PH, 28); c.stroke();
+          c.textAlign = 'center'; c.direction = 'rtl'; c.fillStyle = i ? G : '#fff'; c.font = '900 56px Cairo, -apple-system, "Segoe UI", sans-serif'; c.fillText(q[2], q[1] + PW / 2, PY + PH - 62);
+          c.direction = 'ltr'; c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '700 26px Cairo, sans-serif'; c.fillText(q[3], q[1] + PW / 2, PY + PH - 24);
+        });
+        /* arrow between the two photos, pointing from قبل (right) to بعد (left) */
+        c.fillStyle = G; c.beginPath(); c.arc(540, PY + PH / 2, 38, 0, 7); c.fill();
+        c.fillStyle = '#000'; c.beginPath(); c.moveTo(522, PY + PH / 2); c.lineTo(552, PY + PH / 2 - 18); c.lineTo(552, PY + PH / 2 + 18); c.closePath(); c.fill();
+        c.direction = 'rtl'; c.textAlign = 'center';
+        if (dw !== null) {
+          c.fillStyle = '#fff'; c.font = '700 40px Cairo, -apple-system, "Segoe UI", sans-serif'; c.fillText('خلال ' + weeks(), 540, 900);
+          c.fillStyle = G; c.font = '900 120px Cairo, sans-serif'; c.direction = 'ltr'; c.fillText((dw > 0 ? '+' : '') + dw + ' kg', 540, 1040);
+          c.fillStyle = 'rgba(255,255,255,.7)'; c.font = '700 34px Cairo, sans-serif'; c.fillText(wa + '  →  ' + wb, 540, 1100);
+        } else {
+          c.fillStyle = G; c.font = '900 96px Cairo, -apple-system, "Segoe UI", sans-serif'; c.fillText(weeks(), 540, 980);
+          c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '700 38px Cairo, -apple-system, "Segoe UI", sans-serif'; c.fillText('من الالتزام', 540, 1045);
+        }
+        c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(60, 1180, 960, 2);
+        c.direction = 'ltr'; c.textAlign = 'center'; c.fillStyle = G; c.font = '40px "SF Sports Night", sans-serif'; c.fillText('GM COACH', 540, 1262);
+        c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '700 26px Cairo, sans-serif'; c.fillText('ONLINE COACHING · GEORGE MOUSA', 540, 1306);
+        cv.toBlob(function (bl) {
+          b.disabled = false; b.textContent = '📤 احفظ صورة المقارنة';
+          if (!bl) return toast('ما زبطت الصورة، جرب مرة تانية');
+          var u = URL.createObjectURL(bl), f = null, name = 'GM-قبل-وبعد-' + B + '.jpg';
+          try { f = new File([bl], name, { type: 'image/jpeg' }); } catch (e) {}
+          var can = f && navigator.canShare && navigator.canShare({ files: [f] });
+          sheet('<div class="h2">صورة المقارنة</div><img class="phbig" src="' + u + '" alt="قبل وبعد">' +
+            '<div class="grid2" style="margin-top:10px">' + (can ? '<button class="btn gold block" id="ba-sh">مشاركة / حفظ</button>' : '') + '<a class="btn block' + (can ? '' : ' gold') + '" href="' + u + '" download="' + name + '">تحميل</a></div>' +
+            '<p class="muted" style="font-size:12px;text-align:center;margin:8px 0 0">إذا ما زبط التحميل: اضغط مطوّل على الصورة واختار حفظ.</p>', function (bd) {
+            var s = $('#ba-sh', bd); if (s) s.onclick = function () { navigator.share({ files: [f], title: 'قبل وبعد' }).catch(function () {}); };
+          });
+        }, 'image/jpeg', .92);
+      }).catch(function () { b.disabled = false; b.textContent = '📤 احفظ صورة المقارنة'; toast('ما قدرنا نحمّل الصور، تأكد من الإنترنت'); });
+    }
+    ov.innerHTML = '<div class="ba-top"><button class="ba-x" aria-label="إغلاق">✕</button><b>قبل وبعد</b><span></span></div><div class="spinner"></div>'; $('.ba-x', ov).onclick = close;
+    S.rest('coach_checkins', 'select=day,w:data->>weight&client_id=eq.' + uid + '&day=gte.' + addDays(dates[0], -10) + '&order=day').catch(function () { return []; })
+      .then(function (r) { W = r || []; draw(true); });
   }
 
   window.GM = { photosUI: photosUI, Session: Session, media: media, shrink: shrink, $: $, $$: $$, esc: esc, dstr: dstr, parseD: parseD, addDays: addDays,
