@@ -1,6 +1,6 @@
 /* GM Coach service worker: app shell network-first, fonts/images cache-first, API never cached. */
-var V = 'gmc-v56', IMG = 'gmc-img-v1', M3D = 'gmc-3d-v1';
-var SHELL = ['./', 'index.html', 'assets/styles.css?v=6', 'assets/core.js?v=6', 'assets/app.js?v=51', 'assets/app2.css?v=13', 'assets/foods.js?v=1', 'assets/body.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
+var V = 'gmc-v57', IMG = 'gmc-img-v1', M3D = 'gmc-3d-v1';
+var SHELL = ['./', 'index.html', 'assets/styles.css?v=6', 'assets/core.js?v=6', 'assets/app.js?v=52', 'assets/app2.css?v=14', 'assets/foods.js?v=1', 'assets/body.js?v=1', 'assets/img/logo.png', 'assets/img/icon-192.png',
   'assets/fonts/cairo-arabic-400-normal.woff2', 'assets/fonts/cairo-arabic-700-normal.woff2', 'assets/fonts/cairo-arabic-900-normal.woff2', 'assets/fonts/sf-sports-night.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
