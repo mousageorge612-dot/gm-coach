@@ -522,7 +522,45 @@
       (x.type && x.note ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(x.note) + '</div>' : text ? '<div style="white-space:pre-line;font-size:13.5px;margin-top:8px">' + esc(text) + '</div>' : '') +
       (alts.length ? '<div class="cxalt">' + (alts[ai] ? '<button class="chip" data-cxalt="">↩ رجوع لل' + esc(CXN[x0.type] || 'أساسي') + '</button>' :
         '<span class="muted" style="font-size:12.5px">' + esc(CXN[x0.type] || 'الجهاز') + ' مشغول؟</span>' + alts.map(function (a, j) { return '<button class="chip" data-cxalt="' + j + '">' + esc(CXN[a.type] || a.type) + '</button>'; }).join('')) + '</div>' : '') +
+      cxDoneBtn(g.min) +
       (CXHOW[type] ? '<details class="cxhow"><summary>كيف بشغّل ' + (type === 'walk' || type === 'rope' ? 'هالكارديو' : 'الجهاز') + '؟</summary><div>' + esc(CXHOW[type]) + '</div></details>' : '') + '</div>';
+  }
+  /* George 2027-01-02: «خلّصت الجلسة» at the bottom of the train tab (like the dashboard gym button). Sets and weights save
+     as they are typed, so nothing is lost if the client forgets it. Marks today's check-in train=yes + sess summary. */
+  function sessStats() {
+    var L = logsOn(G.today()), ex = 0, sets = 0, vol = 0;
+    Object.keys(L).forEach(function (k) {
+      var n = (L[k] || []).filter(function (s) { return s && (s.w || s.r || s.t); });
+      if (n.length) { ex++; sets += n.length; n.forEach(function (s) { vol += (parseFloat(s.w) || 0) * (parseFloat(s.r) || 0); }); }
+    });
+    return { ex: ex, sets: sets, vol: Math.round(vol) };
+  }
+  function sessLine(s) { return 'تمارين: ' + s.ex + ' · جولات: ' + s.sets + (s.vol ? ' · الحجم الكلي: ' + s.vol.toLocaleString('en') + ' كغ' : ''); }
+  function sessCard(d) {
+    var c = D.checkins[G.today()] || {}, f = D.me.gender === 'female';
+    if (c.sess) return '<div class="card sessd"><div class="sessh"><span>✅</span><div><b>' + (f ? 'خلّصتي' : 'خلّصت') + ' جلسة اليوم</b><div class="muted" style="font-size:13px">' + esc(sessLine(c.sess)) + '</div></div></div>' +
+      '<button class="lnk" id="sess-undo">تراجع</button></div>';
+    return '<button class="btn gold block sessb" id="sess-done">🏁 ' + (f ? 'خلّصتي' : 'خلّصت') + ' الجلسة</button>' +
+      '<p class="muted sessn">أوزانك وجولاتك بتنحفظ أول بأول، حتى لو ما ' + (f ? 'كبستي' : 'كبست') + ' هالزر.</p>';
+  }
+  function sessDone() {
+    flushSets();
+    var s = sessStats(), c = todayC(), f = D.me.gender === 'female';
+    if (!s.sets && !confirm((f ? 'ما سجّلتي' : 'ما سجّلت') + ' ولا جولة اليوم. ' + (f ? 'بدك تعلّمي إنك خلّصتي' : 'بدك تعلّم إنك خلّصت') + ' الجلسة؟')) return;
+    c.sess = { at: new Date().toISOString(), ex: s.ex, sets: s.sets, vol: s.vol, day: (days()[dayIdx] || {}).title || '', prev: c.train || null };
+    c.train = 'yes'; saveCheckin(G.today(), true); render();
+    celebrate('💪 برافو، ' + (f ? 'خلّصتي' : 'خلّصت') + ' الجلسة!', sessLine(s));
+  }
+  function sessUndo() {
+    var c = todayC(); if (!c.sess) return;
+    if (c.sess.prev) c.train = c.sess.prev; else delete c.train;
+    delete c.sess; saveCheckin(G.today(), true); render();
+  }
+  /* George 2027-01-02: cardio tick on the train tab -> today's check-in cardio=yes (+ minutes from the plan if none logged) */
+  function cxDoneBtn(min) {
+    var c = D.checkins[G.today()] || {}, on = c.cardio === 'yes', f = D.me.gender === 'female';
+    return '<button class="cxdone' + (on ? ' on' : '') + '" data-cxdone="' + (parseInt(min, 10) || '') + '" aria-pressed="' + on + '"><span class="cxbox">' + (on ? '✓' : '') + '</span>' +
+      (on ? (f ? 'عملتي' : 'عملت') + ' الكارديو اليوم' + (c.cardio_min ? ' (' + c.cardio_min + ' دقيقة)' : '') : (f ? 'علّمي إذا عملتي' : 'علّم إذا عملت') + ' الكارديو') + '</button>';
   }
   var CXHOW = {
     treadmill: '1- اوقف على الأطراف (مو عالحزام) واكبس Start.\n2- ارفع السرعة بزر Speed + للرقم المكتوب فوق.\n3- ارفع الميول بزر Incline + للرقم المكتوب فوق.\n4- امشي بنص الحزام وظهرك مستقيم، ولا تمسك المقابض.\n5- آخر دقيقتين نزّل السرعة والميول شوي، وبعدين Stop.\nلازم تقدر تحكي وإنت ماشي. إذا لهثت كتير، نزّل الميول أول.',
@@ -548,6 +586,7 @@
     var dayLogs = logsOn(G.today()), prs = (D.checkins[G.today()] || {}).prs || [];
     (d.items || []).forEach(function (it, i) { h += exCard(it, i, dayLogs, prs); });
     h += cardioCard(d);
+    h += sessCard(d);
     if (D.training.data.notes) h += '<div class="card"><b class="gold">ملاحظات الكوتش</b><div style="white-space:pre-line">' + esc(D.training.data.notes) + '</div></div>';
     return h;
   }
@@ -723,7 +762,11 @@
   }
   function bindSets(box) {
     var id = box.getAttribute('data-sets');
-    $$('input', box).forEach(function (i) { i.onchange = function () { saveSets(id); }; });
+    $$('input', box).forEach(function (i) {
+      i.onchange = function () { clearTimeout(setT[id]); delete setT[id]; saveSets(id); };
+      // George 2027-01-02: save while typing too, so nothing is lost if the app is closed before leaving the field
+      i.oninput = function () { clearTimeout(setT[id]); setT[id] = setTimeout(function () { delete setT[id]; saveSets(id); }, 1000); };
+    });
     $$('[data-gok]', box).forEach(function (b) { b.onclick = function () {
       var row = b.closest('.gs');
       // George 2026-12-22: a green ✓ tapped again cancels that set (numbers kept as grey hints, so one more tap brings them back)
@@ -740,6 +783,8 @@
       var nx = row.nextElementSibling && $('input', row.nextElementSibling); if (nx) nx.focus({ preventScroll: true });
     }; });
   }
+  var setT = {};
+  function flushSets() { Object.keys(setT).forEach(function (id) { clearTimeout(setT[id]); delete setT[id]; saveSets(id); }); }
   function saveSets(id) {
     var box = $('[data-sets="' + id + '"]'); if (!box) return;
     var sets = [], timed = box.getAttribute('data-timed') === '1', bwm = box.getAttribute('data-timed') === 'bw';
@@ -1352,6 +1397,14 @@
   /* ---------- events ---------- */
   function bind() {
     $$('#bell,#nfall').forEach(function (b) { b.onclick = notifSheet; });
+    var sd = $('#sess-done'); if (sd) sd.onclick = sessDone;
+    var su = $('#sess-undo'); if (su) su.onclick = sessUndo;
+    $$('[data-cxdone]').forEach(function (b) { b.onclick = function () {
+      var c = todayC(), f = D.me.gender === 'female';
+      if (c.cardio === 'yes') { delete c.cardio; if (c.cxAuto) { delete c.cardio_min; delete c.cxAuto; } }
+      else { c.cardio = 'yes'; var m = +b.getAttribute('data-cxdone'); if (!c.cardio_min && m) { c.cardio_min = m; c.cxAuto = true; } G.toast('🔥 برافو! انحفظ إنك ' + (f ? 'عملتي' : 'عملت') + ' الكارديو'); }
+      saveCheckin(G.today(), true); render(); var cc = $('.cxc'); if (cc) cc.scrollIntoView({ block: 'center' });
+    }; });
     $$('[data-cxalt]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-cxalt'); if (v === '') delete cxAlt[dayIdx]; else cxAlt[dayIdx] = +v; render(); var c = $('.cxc'); if (c) c.scrollIntoView({ block: 'center' }); }; });
     $$('[data-dish]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); dishSheet(b.getAttribute('data-dish')); }; });
     $$('[data-pv]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-pv') === 'nutrition' ? 'food' : 'train'); }; });
@@ -1442,7 +1495,8 @@
     };
   }
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.a && D && !wTimer) refresh(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { flushSets(); return; } if (S.a && D && !wTimer && !Object.keys(setT).length) refresh(); });
+  window.addEventListener('pagehide', flushSets);
   window.GMB = { render: function () { render(); } };   // native side can ask for a redraw
   /* 2026-12-19 (George, iPhone): after typing (keyboard closes) iOS sometimes leaves the fixed tab bar floating in the
      middle of the screen. Nudge the page once the keyboard closes so Safari re-anchors fixed elements to the bottom. */
